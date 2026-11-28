@@ -864,7 +864,10 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
     const el = textareaRef.current
     if (!el) return
     el.style.height = "auto"
-    const max = 220
+    // On a phone a fixed 220px swallows half the screen once a long letter is
+    // pasted — cap it to ~22% of the viewport so the transcript stays visible.
+    const viewportCap = typeof window !== "undefined" ? Math.round(window.innerHeight * 0.22) : 220
+    const max = Math.max(88, Math.min(220, viewportCap))
     el.style.height = `${Math.min(el.scrollHeight, max)}px`
     el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden"
   }, [])
@@ -1931,7 +1934,7 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
               if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files)
             }}
             className={cn(
-              "flex items-end gap-2 rounded-md border border-border bg-background px-3 py-2 transition-colors focus-within:border-primary/50",
+              "flex flex-wrap items-end gap-2 rounded-md border sm:flex-nowrap border-border bg-background px-3 py-2 transition-colors focus-within:border-primary/50",
               dragOver && "border-primary bg-primary/5",
             )}
           >
@@ -1955,6 +1958,7 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   e.preventDefault()
                   submit(input)
                 }
@@ -1968,13 +1972,13 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
               }}
               rows={1}
               placeholder="Ask NQAi, or attach a document to analyze…  (Shift + Enter for a new line)"
-              className="min-h-[22px] flex-1 resize-none bg-transparent text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="order-first min-h-[22px] min-w-0 basis-full resize-none bg-transparent text-base sm:order-none sm:flex-1 sm:basis-0 sm:text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
               aria-label="Message NQAi"
             />
             {/* Reasoning-mode selector — the "Auto" pill. Rounded, dark-theme
                 styled; opens a small menu to switch between NQAi's own Auto /
                 Fast / Max tiers. The choice is sent with every message. */}
-            <div className="relative shrink-0 self-end">
+            <div className="relative ml-auto shrink-0 self-end sm:ml-0">
               {modeMenuOpen && (
                 <>
                   <button
