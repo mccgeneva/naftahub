@@ -77,6 +77,7 @@ function handleTableMenuClick(event: React.MouseEvent<HTMLDivElement>) {
 import {
   Cpu,
   ArrowUp,
+  ArrowDown,
   Square,
   AlertTriangle,
   Sparkles,
@@ -1032,6 +1033,30 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
     })
   }, [])
 
+  const scrollToBottom = useCallback(() => {
+    const el = getScroller()
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+  }, [getScroller])
+
+  // Near the bottom the pill jumps to the top; anywhere above it jumps down.
+  // Scroll events don't bubble, so listen in the capture phase to catch
+  // whichever container actually scrolls.
+  const [nearBottom, setNearBottom] = useState(true)
+  useEffect(() => {
+    const update = () => {
+      const el = getScroller()
+      if (!el) return
+      setNearBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120)
+    }
+    update()
+    document.addEventListener("scroll", update, { capture: true, passive: true })
+    window.addEventListener("resize", update)
+    return () => {
+      document.removeEventListener("scroll", update, { capture: true })
+      window.removeEventListener("resize", update)
+    }
+  }, [getScroller, messages])
+
   // Clear the live transcript and start a fresh thread (clean welcome view).
   // The next message will lazily create a new thread id.
   const handleNewChat = useCallback(() => {
@@ -1853,12 +1878,12 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
           <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-end px-3 pb-2">
             <button
               type="button"
-              onClick={scrollToTop}
-              className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90"
-              aria-label="Scroll to the start of the conversation"
-              title="Back to top"
+              onClick={nearBottom ? scrollToTop : scrollToBottom}
+              className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90"
+              aria-label={nearBottom ? "Scroll to the start of the conversation" : "Scroll to the latest message"}
+              title={nearBottom ? "Back to top" : "Go to bottom"}
             >
-              <ArrowUp className="h-4 w-4" />
+              {nearBottom ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
             </button>
           </div>
         )}
