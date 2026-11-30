@@ -142,25 +142,38 @@ export function applyOverdraftFloor(status: OverdraftStatus, floorEur: number): 
  */
 export async function getTreasuryDepositBaseEur(ownerId: string): Promise<number> {
   try {
+    // A Master and its Sub/Joint members share ONE security deposit, which may be
+    // recorded on any member's row — read the whole pool so every member gets the
+    // same ceiling. Lazy import avoids a load-time cycle with session-user.
+    let memberIds = [ownerId]
+    try {
+      const { resolveFinancialMemberIds } = await import("@/lib/session-user")
+      const ids = await resolveFinancialMemberIds(ownerId)
+      if (ids.length) memberIds = ids
+    } catch {
+      // fall back to the owner's own row
+    }
     const { rows } = await query(
       `SELECT currency, customer_contribution, skr_collateral, financed_amount, status
-         FROM treasury_accounts WHERE user_id = $1`,
-      [ownerId],
+         FROM treasury_accounts WHERE user_id = ANY($1)`,
+      [memberIds],
     )
-    if (!rows.length) return 0
-    const r = rows[0] as Record<string, unknown>
-    const status = (r.status as string) ?? ""
-    if (status === "closed" || status === "none") return 0
-    const cur = ((r.currency as string) || BASE).toUpperCase()
-    // The SECURED security deposit = everything actually securing the facility:
-    // paid-in contribution + SKR collateral + the financed/leveraged portion.
-    // Financed deposits are authorized for overdraft on the full secured amount.
-    const securedDeposit =
-      (Number(r.customer_contribution) || 0) +
-      (Number(r.skr_collateral) || 0) +
-      (Number(r.financed_amount) || 0)
-    if (securedDeposit <= 0) return 0
-    return round2(convertCurrency(securedDeposit, cur, BASE))
+    let best = 0
+    for (const r of rows as Record<string, unknown>[]) {
+      const status = (r.status as string) ?? ""
+      if (status === "closed" || status === "none") continue
+      const cur = ((r.currency as string) || BASE).toUpperCase()
+      // The SECURED security deposit = paid-in contribution + SKR collateral +
+      // the financed/leveraged portion. Take the single largest record rather
+      // than summing, since joints may each record the same shared deposit.
+      const securedDeposit =
+        (Number(r.customer_contribution) || 0) +
+        (Number(r.skr_collateral) || 0) +
+        (Number(r.financed_amount) || 0)
+      if (securedDeposit <= 0) continue
+      best = Math.max(best, convertCurrency(securedDeposit, cur, BASE))
+    }
+    return round2(best)
   } catch {
     return 0
   }
