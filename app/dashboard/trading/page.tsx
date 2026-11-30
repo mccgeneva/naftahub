@@ -1209,6 +1209,7 @@ export default function TradingPage() {
     <>
       {ctraderView && (
         <CtraderTerminal
+          storageScope={user.id}
           instruments={signalInstruments}
           positions={livePositions}
           balance={balance}

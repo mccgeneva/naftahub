@@ -24,10 +24,12 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Layers,
+  Activity,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TradingViewWidget } from "@/components/market/tradingview-widget"
 import { tradingViewSymbol } from "@/lib/market-symbols"
+import { HeartbeatMonitor } from "@/components/trading/heartbeat-monitor"
 
 // Faithful light-theme cTrader mobile skin. It is a pure presentation layer:
 // every figure and action is wired to the existing ring-fenced trading engine
@@ -83,6 +85,8 @@ interface CtraderTerminalProps {
   onWithdraw: () => void
   onAlerts: () => void
   onExitTerminal: () => void
+  // Scopes the Heartbeat Monitor's remembered instrument and settings to the user.
+  storageScope?: string
 }
 
 // cTrader palette (scoped to this faithful clone).
@@ -606,6 +610,7 @@ function SymbolDetail({
   onAlerts,
   onClose,
   onFullChart,
+  onHeartbeat,
 }: {
   instrument: TerminalInstrument
   equity: number
@@ -616,6 +621,7 @@ function SymbolDetail({
   onAlerts: () => void
   onClose: () => void
   onFullChart: () => void
+  onHeartbeat: () => void
 }) {
   const d = instrument
   const [lots, setLots] = useState(0.1)
@@ -862,14 +868,24 @@ function SymbolDetail({
             <span className="rounded-md px-2 py-1 text-[12px] font-semibold" style={{ backgroundColor: "#f0f0f2" }}>
               m1
             </span>
-            <button
-              onClick={onFullChart}
-              aria-label="Open full chart"
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium"
-              style={{ backgroundColor: "#f0f0f2", color: MUTED }}
-            >
-              Full chart <Maximize2 className="size-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={onHeartbeat}
+                aria-label="Open Heartbeat Monitor"
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-white"
+                style={{ backgroundColor: INK }}
+              >
+                <Activity className="size-3.5" /> Heartbeat
+              </button>
+              <button
+                onClick={onFullChart}
+                aria-label="Open full chart"
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium"
+                style={{ backgroundColor: "#f0f0f2", color: MUTED }}
+              >
+                Full chart <Maximize2 className="size-3.5" />
+              </button>
+            </div>
           </div>
           <DetailChart symbol={d.symbol} change={d.change} live={livePrice} decimals={d.decimals} />
         </div>
@@ -1440,6 +1456,7 @@ export function CtraderTerminal(props: CtraderTerminalProps) {
     onWithdraw,
     onAlerts,
     onExitTerminal,
+    storageScope = "default",
   } = props
 
   const [tab, setTab] = useState<TerminalTab>("markets")
@@ -1453,6 +1470,8 @@ export function CtraderTerminal(props: CtraderTerminalProps) {
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null)
   // Full-zoom cTrader-style position manager: opened by tapping a position row.
   const [managePosId, setManagePosId] = useState<string | null>(null)
+  // Real-Time Market Heartbeat Monitor overlay ("" = open on the remembered symbol).
+  const [heartbeatSymbol, setHeartbeatSymbol] = useState<string | null>(null)
 
   // Immersive full-screen trading: expands the terminal to the whole device
   // screen (native Fullscreen API where supported, `fixed inset-0` everywhere)
@@ -1893,6 +1912,19 @@ export function CtraderTerminal(props: CtraderTerminalProps) {
               </div>
             </div>
             <button
+              onClick={() => setHeartbeatSymbol("")}
+              className="flex w-full items-center gap-3 rounded-xl bg-white p-4 text-left"
+            >
+              <Activity className="size-5" style={{ color: GREEN }} />
+              <span className="flex-1">
+                <span className="block text-[15px] font-semibold">Heartbeat Monitor</span>
+                <span className="block text-[13px]" style={{ color: MUTED }}>
+                  Live tick-by-tick microscope with velocity, momentum &amp; pressure
+                </span>
+              </span>
+              <ChevronRight className="size-5" style={{ color: MUTED }} />
+            </button>
+            <button
               onClick={onExitTerminal}
               className="flex w-full items-center gap-3 rounded-xl bg-white p-4 text-left"
             >
@@ -1928,9 +1960,21 @@ export function CtraderTerminal(props: CtraderTerminalProps) {
                 setDetailSymbol(null)
                 setTab("charts")
               }}
+              onHeartbeat={() => setHeartbeatSymbol(d.symbol)}
             />
           )
         })()}
+
+      {heartbeatSymbol !== null && instruments.length > 0 && (
+        <HeartbeatMonitor
+          instruments={instruments}
+          initialSymbol={heartbeatSymbol || undefined}
+          storageScope={storageScope}
+          marketStatus={marketStatus}
+          onTrade={onTrade}
+          onClose={() => setHeartbeatSymbol(null)}
+        />
+      )}
 
       {/* Immersive full-screen: clear Exit control, reachable in any orientation */}
       {fullscreen && (
