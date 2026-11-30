@@ -121,10 +121,11 @@ export function HeartbeatMonitor({
   const [microTicks, setMicroTicks] = usePersistentState<boolean>(key("mcc.heartbeat.micro.v1"), true)
 
   // Opening from a specific symbol takes precedence over the remembered one.
+  // Applied unconditionally: the remembered value hydrates from storage in an
+  // effect, so comparing against the (default) symbol here would let it win.
   const openedWith = useRef(initialSymbol)
   useEffect(() => {
-    if (openedWith.current && openedWith.current !== symbol) setSymbol(openedWith.current)
-    openedWith.current = undefined
+    if (openedWith.current) setSymbol(openedWith.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
