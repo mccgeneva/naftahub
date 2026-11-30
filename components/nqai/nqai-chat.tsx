@@ -1875,15 +1875,25 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
             never land in the middle of the message text. No fixed/portal, so it
             is immune to the pinch-zoom wrapper's transforms. */}
         {hasConversation && !composerFocused && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-end px-3 pb-2">
+          <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-end gap-2 px-3 pb-2">
             <button
               type="button"
-              onClick={nearBottom ? scrollToTop : scrollToBottom}
+              onClick={scrollToTop}
               className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90"
-              aria-label={nearBottom ? "Scroll to the start of the conversation" : "Scroll to the latest message"}
-              title={nearBottom ? "Back to top" : "Go to bottom"}
+              aria-label="Scroll to the start of the conversation"
+              title="Back to top"
             >
-              {nearBottom ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+              <ArrowUp className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={scrollToBottom}
+              disabled={nearBottom}
+              className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90 disabled:opacity-40"
+              aria-label="Scroll to the latest message"
+              title="Go to bottom"
+            >
+              <ArrowDown className="h-4 w-4" />
             </button>
           </div>
         )}
