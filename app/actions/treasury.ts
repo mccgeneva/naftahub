@@ -282,10 +282,12 @@ export async function getTreasuryForUserAdmin(
 ): Promise<AdminTreasuryResult> {
   try {
     await requireAdmin(passcode)
-    const account = await readAccount(userId)
     // Bring the pool's ledger current: post any monthly debit interest due on the
     // group's single authoritative treasury financing (pool-aware, never double).
     await reconcileTreasuryInterest(userId)
+    // Show the pool's shared deposit so the admin sees the same record for the
+    // Master and every Sub/Joint member.
+    const { account } = await readGroupTreasuryAccount(userId)
     return { ok: true, account }
   } catch (err) {
     return { ok: false, error: (err as Error).message }
