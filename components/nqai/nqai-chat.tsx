@@ -1083,6 +1083,39 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
     }
   }, [getScroller, messages])
 
+  // The arrows hug the bottom edge: just above the composer when it is on
+  // screen, otherwise the very bottom corner. While the user is actively
+  // scrolling they fade out so they never sit on top of what is being read.
+  const composerRef = useRef<HTMLFormElement>(null)
+  const [arrowsBottom, setArrowsBottom] = useState<number | null>(null)
+  const [isScrolling, setIsScrolling] = useState(false)
+  useEffect(() => {
+    let idle: ReturnType<typeof setTimeout> | undefined
+    const place = () => {
+      const form = composerRef.current
+      const vh = window.visualViewport?.height ?? window.innerHeight
+      if (!form) return setArrowsBottom(null)
+      const top = form.getBoundingClientRect().top
+      setArrowsBottom(top < vh ? Math.max(8, vh - top + 8) : null)
+    }
+    const onScroll = () => {
+      place()
+      setIsScrolling(true)
+      clearTimeout(idle)
+      idle = setTimeout(() => setIsScrolling(false), 600)
+    }
+    place()
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true })
+    window.addEventListener("resize", place)
+    window.visualViewport?.addEventListener("resize", place)
+    return () => {
+      clearTimeout(idle)
+      document.removeEventListener("scroll", onScroll, { capture: true })
+      window.removeEventListener("resize", place)
+      window.visualViewport?.removeEventListener("resize", place)
+    }
+  }, [messages])
+
   // Clear the live transcript and start a fresh thread (clean welcome view).
   // The next message will lazily create a new thread id.
   const handleNewChat = useCallback(() => {
@@ -1892,6 +1925,7 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
 
       {/* Composer */}
       <form
+        ref={composerRef}
         onSubmit={onSubmit}
         className="relative border-t border-border bg-card p-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))]"
       >
@@ -1903,20 +1937,35 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
         {/* Portaled to <body> and fixed to the viewport so the arrows stay on
             screen even when the whole page scrolls the composer out of view. */}
         {portalReady && hasConversation && !composerFocused && createPortal(
-          <div className="pointer-events-none fixed right-3 z-40 flex gap-2 [bottom:calc(9rem+env(safe-area-inset-bottom))]">
+          <div
+            className={`pointer-events-none fixed right-2 z-40 flex flex-col overflow-hidden rounded-full border border-border bg-card/80 shadow-md backdrop-blur transition-opacity duration-300 ${
+              isScrolling ? "opacity-0" : "opacity-90"
+            }`}
+            style={{
+              bottom:
+                arrowsBottom != null
+                  ? `${arrowsBottom}px`
+                  : "calc(0.75rem + env(safe-area-inset-bottom))",
+            }}
+          >
             <button
               type="button"
               onClick={scrollToTop}
-              className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90"
+              className={`flex h-11 w-9 items-center justify-center text-primary active:bg-primary/15 ${
+                isScrolling ? "" : "pointer-events-auto"
+              }`}
               aria-label="Scroll to the start of the conversation"
               title="Back to top"
             >
               <ArrowUp className="h-4 w-4" />
             </button>
+            <span className="mx-2 h-px bg-border" aria-hidden="true" />
             <button
               type="button"
               onClick={scrollToBottom}
-              className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90 disabled:opacity-40"
+              className={`flex h-11 w-9 items-center justify-center text-primary active:bg-primary/15 ${
+                isScrolling ? "" : "pointer-events-auto"
+              }`}
               aria-label="Scroll to the latest message"
               title="Go to bottom"
             >
