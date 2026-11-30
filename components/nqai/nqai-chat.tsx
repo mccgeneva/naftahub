@@ -1033,10 +1033,36 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
     })
   }, [])
 
+  // Mirror of scrollToTop: the page itself can scroll on mobile (taking the
+  // composer off-screen), so push every plausible scroller to its bottom.
   const scrollToBottom = useCallback(() => {
-    const el = getScroller()
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+    const targets = new Set<Element | Window>()
+    const inner = getScroller()
+    if (inner) {
+      targets.add(inner)
+      let el: HTMLElement | null = inner.parentElement
+      while (el) {
+        const oy = getComputedStyle(el).overflowY
+        if (oy === "auto" || oy === "scroll") targets.add(el)
+        el = el.parentElement
+      }
+    }
+    const viewport = document.querySelector("[data-zoom-viewport]")
+    if (viewport) targets.add(viewport)
+    if (document.scrollingElement) targets.add(document.scrollingElement)
+    targets.add(window)
+    targets.forEach((t) => {
+      try {
+        const top = t instanceof Window ? document.documentElement.scrollHeight : (t as HTMLElement).scrollHeight
+        ;(t as HTMLElement | Window).scrollTo({ top, behavior: "smooth" })
+      } catch {
+        /* ignore any element that can't be scrolled */
+      }
+    })
   }, [getScroller])
+
+  const [portalReady, setPortalReady] = useState(false)
+  useEffect(() => setPortalReady(true), [])
 
   // Near the bottom the pill jumps to the top; anywhere above it jumps down.
   // Scroll events don't bubble, so listen in the capture phase to catch
@@ -1874,8 +1900,10 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
             input and moves WITH the composer when the keyboard opens, so it can
             never land in the middle of the message text. No fixed/portal, so it
             is immune to the pinch-zoom wrapper's transforms. */}
-        {hasConversation && !composerFocused && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-end gap-2 px-3 pb-2">
+        {/* Portaled to <body> and fixed to the viewport so the arrows stay on
+            screen even when the whole page scrolls the composer out of view. */}
+        {portalReady && hasConversation && !composerFocused && createPortal(
+          <div className="pointer-events-none fixed right-3 z-40 flex gap-2 [bottom:calc(9rem+env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={scrollToTop}
@@ -1888,14 +1916,14 @@ export function NqaiChat({ variant = "page" }: { variant?: "page" | "panel" }) {
             <button
               type="button"
               onClick={scrollToBottom}
-              disabled={nearBottom}
               className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-primary/50 bg-primary/90 text-primary-foreground shadow-lg backdrop-blur transition-transform active:scale-90 disabled:opacity-40"
               aria-label="Scroll to the latest message"
               title="Go to bottom"
             >
               <ArrowDown className="h-4 w-4" />
             </button>
-          </div>
+          </div>,
+          document.body,
         )}
         <div className="mx-auto w-full max-w-3xl">
           <input
