@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Network, Loader2, Search, Building2, Landmark, Save, Mail, User2, AlertTriangle } from "lucide-react"
+import { Network, Loader2, Search, Building2, Landmark, Save, Mail, User2, AlertTriangle, RotateCcw } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -379,6 +379,24 @@ export function MasterAccountManager() {
   const canSave =
     !!profile && dirty && !ibanInvalid && !bicInvalid && !countryMismatch && !hasCurrencyIssues && !saving
 
+  const [confirmReset, setConfirmReset] = useState(false)
+  useEffect(() => setConfirmReset(false), [selectedId])
+
+  // Wipe every bank coordinate in the form (primary + all settlement blocks) so
+  // the admin can type a fresh set. Nothing is removed until Save is pressed.
+  const handleResetBankDetails = () => {
+    setIban("")
+    setSwift("")
+    setBankName("")
+    setCurrency("EUR")
+    setCurrencyRows((prev) => prev.map((r) => ({ ...r, iban: "", swift: "", bankName: "" })))
+    setCurrencyLookup({})
+    setConfirmReset(false)
+    toast.success("Bank details cleared", {
+      description: "Enter the new coordinates, then press Save to replace the old accounts.",
+    })
+  }
+
   const handleSave = async () => {
     if (!profile || !selectedId) return
     setSaving(true)
@@ -514,6 +532,49 @@ export function MasterAccountManager() {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@mccgva.ch"
                   />
+                </div>
+
+                {/* Reset all bank coordinates for this customer */}
+                <div className="flex flex-col gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
+                  <div className="flex items-start gap-2">
+                    <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-foreground">Reset bank accounts</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Clears the EUR master account and every currency settlement account below so you can insert
+                        new coordinates. The old accounts are removed only when you press Save.
+                      </p>
+                    </div>
+                  </div>
+                  {confirmReset ? (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        onClick={handleResetBankDetails}
+                        className="min-h-11 w-full sm:w-auto"
+                      >
+                        <RotateCcw className="mr-1.5 h-4 w-4" /> Yes, clear all bank details
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setConfirmReset(false)}
+                        className="min-h-11 w-full sm:w-auto"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setConfirmReset(true)}
+                      className="min-h-11 w-full border-red-500/50 text-red-400 hover:bg-red-500/10 hover:text-red-300 sm:w-auto"
+                    >
+                      <RotateCcw className="mr-1.5 h-4 w-4" /> Reset all bank accounts
+                    </Button>
+                  )}
                 </div>
 
                 {/* Bank details */}
