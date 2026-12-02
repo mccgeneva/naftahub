@@ -25,7 +25,7 @@ import {
 } from "@/lib/api-keys-db"
 
 // Scopes a user may grant on their OWN key. "sso" stays admin-only.
-const USER_SCOPES: ApiKeyScope[] = ["read", "write", "charge", "me", "investments"]
+const USER_SCOPES: ApiKeyScope[] = ["read", "write", "charge", "me", "investments", "portfolio"]
 
 export type ListMyApiKeysResult = { ok: true; keys: ApiKeyRecord[] } | { ok: false; error: string }
 export type CreateMyApiKeyResult =

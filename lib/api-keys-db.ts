@@ -63,8 +63,9 @@ function decryptSecret(payload: string): string | null {
 //            existing mcc-btp account (identity inherited, no second password).
 // "me"          — investor monitor: read the key owner's identity (GET /me).
 // "investments" — investor monitor: read the owner's investments + ledger.
-export type ApiKeyScope = "read" | "write" | "charge" | "sso" | "me" | "investments"
-export const ALL_SCOPES: ApiKeyScope[] = ["read", "write", "charge", "sso", "me", "investments"]
+// "portfolio"   — read-only: accounts, transactions, trading, leverage, yields, instruments.
+export type ApiKeyScope = "read" | "write" | "charge" | "sso" | "me" | "investments" | "portfolio"
+export const ALL_SCOPES: ApiKeyScope[] = ["read", "write", "charge", "sso", "me", "investments", "portfolio"]
 
 function isScope(s: unknown): s is ApiKeyScope {
   return (ALL_SCOPES as unknown[]).includes(s)
