@@ -47,6 +47,11 @@ const SCOPE_LABELS: Record<ApiKeyScope, { label: string; description: string }> 
     label: "SSO sign-in link",
     description: "Sign an already-authenticated NQAi user into their existing account — no second password.",
   },
+  me: { label: "Monitor: identity", description: "Investor monitor reads the key owner's email, name and status." },
+  investments: {
+    label: "Monitor: investments",
+    description: "Investor monitor reads the owner's investments and their ledger (read-only).",
+  },
 }
 
 export function ApiKeysManager({ passcode }: { passcode: string }) {

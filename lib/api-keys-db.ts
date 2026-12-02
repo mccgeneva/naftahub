@@ -61,11 +61,13 @@ function decryptSecret(payload: string): string | null {
 // "charge" — debit a customer's balance (subscriptions).
 // "sso"    — mint a one-time sign-in link so an NQAi user lands in their OWN
 //            existing mcc-btp account (identity inherited, no second password).
-export type ApiKeyScope = "read" | "write" | "charge" | "sso"
-export const ALL_SCOPES: ApiKeyScope[] = ["read", "write", "charge", "sso"]
+// "me"          — investor monitor: read the key owner's identity (GET /me).
+// "investments" — investor monitor: read the owner's investments + ledger.
+export type ApiKeyScope = "read" | "write" | "charge" | "sso" | "me" | "investments"
+export const ALL_SCOPES: ApiKeyScope[] = ["read", "write", "charge", "sso", "me", "investments"]
 
 function isScope(s: unknown): s is ApiKeyScope {
-  return s === "read" || s === "write" || s === "charge" || s === "sso"
+  return (ALL_SCOPES as unknown[]).includes(s)
 }
 
 /** Public shape returned to the admin UI — NEVER includes the secret hash. */
