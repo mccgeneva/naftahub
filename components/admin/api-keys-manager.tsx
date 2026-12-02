@@ -52,6 +52,11 @@ const SCOPE_LABELS: Record<ApiKeyScope, { label: string; description: string }> 
     label: "Monitor: investments",
     description: "Investor monitor reads the owner's investments and their ledger (read-only).",
   },
+  portfolio: {
+    label: "Monitor: whole portfolio",
+    description:
+      "Read-only: balances, transactions, trading, leverage & financing, yields/PPP and bank instruments.",
+  },
 }
 
 export function ApiKeysManager({ passcode }: { passcode: string }) {
