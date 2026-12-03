@@ -15,6 +15,7 @@ import {
   createMyApiKey,
   revokeMyApiKey,
   deleteMyApiKey,
+  revealMyApiKey,
 } from "@/app/actions/user-api-keys"
 import type { ApiKeyRecord, ApiKeyScope } from "@/lib/api-keys-db"
 
@@ -22,6 +23,9 @@ const SCOPES: { id: ApiKeyScope; label: string; description: string }[] = [
   { id: "read", label: "Read my data", description: "View my profile, balances and transactions." },
   { id: "write", label: "Update my contact details", description: "Update my phone, address and display name." },
   { id: "charge", label: "Charge my balance", description: "Debit subscription costs from my balance." },
+  { id: "me", label: "Monitor: identity", description: "Verify my sign-in and read my account identity (/auth/verify, /me)." },
+  { id: "investments", label: "Monitor: investments", description: "Read my Treuhand Hedge Fund positions and their ledgers." },
+  { id: "portfolio", label: "Portfolio (read-only)", description: "Read accounts, trading, leverage, yields and bank instruments." },
 ]
 
 function formatDate(iso: string | null): string {
@@ -38,7 +42,7 @@ export function ApiAccess() {
   const keys = data ?? []
 
   const [name, setName] = useState("")
-  const [scopes, setScopes] = useState<ApiKeyScope[]>(["read"])
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(["read", "investments", "portfolio"])
   const [creating, setCreating] = useState(false)
   const [newSecret, setNewSecret] = useState<{ name: string; plaintext: string } | null>(null)
   const [copied, setCopied] = useState(false)
@@ -57,7 +61,7 @@ export function ApiAccess() {
       if (res.ok) {
         setNewSecret({ name: res.key.name, plaintext: res.plaintext })
         setName("")
-        setScopes(["read"])
+        setScopes(["read", "investments", "portfolio"])
         await mutate()
       } else {
         toast.error(res.error)
@@ -106,14 +110,30 @@ export function ApiAccess() {
     }
   }
 
-  const copyPrefix = async (id: string, prefix: string) => {
+  const copyFullKey = async (id: string) => {
+    let errorMsg: string | null = null
+    const fetchKey = async () => {
+      const res = await revealMyApiKey(id)
+      if (!res.ok) {
+        errorMsg = res.error
+        throw new Error(res.error)
+      }
+      return res.plaintext
+    }
     try {
-      await navigator.clipboard.writeText(prefix)
+      // iOS Safari drops the tap gesture across an await, so hand the clipboard a promise.
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "text/plain": fetchKey().then((t) => new Blob([t], { type: "text/plain" })) }),
+        ])
+      } else {
+        await navigator.clipboard.writeText(await fetchKey())
+      }
       setCopiedId(id)
-      toast.success("Key identifier copied.")
+      toast.success("Full API key copied.")
       setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 2000)
     } catch {
-      toast.error("Could not copy — select and copy manually.")
+      toast.error(errorMsg ?? "Could not copy the key. Try again.")
     }
   }
 
@@ -237,14 +257,17 @@ export function ApiAccess() {
                     </div>
                     <div className="flex items-center gap-1.5">
                       <p className="font-mono text-xs text-muted-foreground">{k.keyPrefix}••••</p>
-                      <button
-                        type="button"
-                        onClick={() => copyPrefix(k.id, k.keyPrefix)}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        aria-label={`Copy identifier for key ${k.name}`}
-                      >
-                        {copiedId === k.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                      </button>
+                      {!revoked && (
+                        <button
+                          type="button"
+                          onClick={() => copyFullKey(k.id)}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          aria-label={`Copy full key ${k.name}`}
+                        >
+                          {copiedId === k.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedId === k.id ? "Copied" : "Copy full key"}
+                        </button>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground">
                       Created {formatDate(k.createdAt)} · Last used {formatDate(k.lastUsedAt)} · {k.requestCount} calls

@@ -289,6 +289,17 @@ export async function revokeApiKeyForOwner(id: string, ownerUserId: string): Pro
   return rows[0] ? toPublic(rowToRecord(rows[0])) : null
 }
 
+/** Decrypt a key's full secret ONLY if it belongs to the given owner. Null for legacy hash-only keys. */
+export async function revealApiKeyForOwner(id: string, ownerUserId: string): Promise<string | null> {
+  await ensureTable()
+  const { rows } = await query(`SELECT key_cipher FROM api_keys WHERE id = $1 AND owner_user_id = $2`, [
+    id,
+    ownerUserId,
+  ])
+  const payload = rows[0]?.key_cipher as string | undefined
+  return payload ? decryptSecret(payload) : null
+}
+
 /** Delete a key ONLY if it belongs to the given owner. */
 export async function deleteApiKeyForOwner(id: string, ownerUserId: string): Promise<boolean> {
   await ensureTable()
