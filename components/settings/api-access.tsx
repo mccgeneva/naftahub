@@ -42,7 +42,7 @@ export function ApiAccess() {
   const keys = data ?? []
 
   const [name, setName] = useState("")
-  const [scopes, setScopes] = useState<ApiKeyScope[]>(["read"])
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(["read", "investments", "portfolio"])
   const [creating, setCreating] = useState(false)
   const [newSecret, setNewSecret] = useState<{ name: string; plaintext: string } | null>(null)
   const [copied, setCopied] = useState(false)
@@ -61,7 +61,7 @@ export function ApiAccess() {
       if (res.ok) {
         setNewSecret({ name: res.key.name, plaintext: res.plaintext })
         setName("")
-        setScopes(["read"])
+        setScopes(["read", "investments", "portfolio"])
         await mutate()
       } else {
         toast.error(res.error)
