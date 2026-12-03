@@ -20,6 +20,7 @@ import {
   listApiKeysForOwner,
   revokeApiKeyForOwner,
   deleteApiKeyForOwner,
+  revealApiKeyForOwner,
   type ApiKeyRecord,
   type ApiKeyScope,
 } from "@/lib/api-keys-db"
@@ -82,6 +83,22 @@ export async function revokeMyApiKey(id: string): Promise<MutateMyApiKeyResult> 
   } catch (err) {
     console.log("[v0] revokeMyApiKey failed:", (err as Error).message)
     return { ok: false, error: "The key could not be revoked." }
+  }
+}
+
+export async function revealMyApiKey(
+  id: string,
+): Promise<{ ok: true; plaintext: string } | { ok: false; error: string }> {
+  const session = await resolveCurrentSession()
+  if (!session) return { ok: false, error: EXPIRED }
+  try {
+    const plaintext = await revealApiKeyForOwner(id, session.id)
+    return plaintext
+      ? { ok: true, plaintext }
+      : { ok: false, error: "This older key can't be shown again. Delete it and generate a new one." }
+  } catch (err) {
+    console.log("[v0] revealMyApiKey failed:", (err as Error).message)
+    return { ok: false, error: "The key could not be retrieved." }
   }
 }
 
