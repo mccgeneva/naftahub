@@ -4,7 +4,12 @@ import { query } from "@/lib/db"
 import { adminActionAuthorized, adminEmails } from "@/lib/admin-auth"
 import { getDynamicUserByEmail } from "@/lib/admin-users-db"
 import { type UserProfile } from "@/lib/users"
-import { resolveAccountProfileById, resolveCurrentSession, resolveDataOwnerIdFor } from "@/lib/session-user"
+import {
+  resolveAccountProfileById,
+  resolveCurrentSession,
+  resolveDataOwnerIdFor,
+  resolveFinancialMemberIds,
+} from "@/lib/session-user"
 import { logActivity } from "@/app/actions/log-activity"
 import { backfillGatewayDepositsForUser } from "@/app/actions/reconciliation"
 import { readLedgerEntries, availableByCurrency } from "@/lib/ledger-db"
@@ -100,6 +105,24 @@ async function readAccounts(userId: string): Promise<GatewayAccount[]> {
   return owned
 }
 
+/**
+ * Read the gateway accounts of the user's whole financial pool (master + every
+ * sub and joint under it). A bank account opened by one member of a joint
+ * account belongs to the shared account, so every member must see it.
+ */
+async function readPoolAccounts(userId: string): Promise<GatewayAccount[]> {
+  await ensureTable()
+  const memberIds = await resolveFinancialMemberIds(userId)
+  const { rows } = await query(
+    `SELECT * FROM gateway_accounts WHERE user_id = ANY($1) ORDER BY submitted_at DESC NULLS LAST`,
+    [memberIds],
+  )
+  const allowed = new Set(memberIds)
+  return rows
+    .filter((row) => allowed.has(row.user_id as string))
+    .map(rowToAccount)
+}
+
 /** Read every user's gateway accounts (admin queue). */
 async function readAllAccounts(): Promise<GatewayAccount[]> {
   await ensureTable()
@@ -161,7 +184,7 @@ export async function getMyGatewayAccounts(): Promise<GatewayAccount[]> {
   // it succeeds.
   let accounts: GatewayAccount[] = []
   try {
-    accounts = await readAccounts(user.id)
+    accounts = await readPoolAccounts(user.id)
   } catch (err) {
     console.log("[v0] getMyGatewayAccounts read failed:", (err as Error).message)
     return []
@@ -414,7 +437,8 @@ export async function closeGatewayAccountWithFee(requestId: string): Promise<Clo
     await ensureTable()
 
     // 1) Confirm the account exists and belongs to this user.
-    const accounts = await readAccounts(user.id)
+    const memberIds = await resolveFinancialMemberIds(user.id)
+    const accounts = await readPoolAccounts(user.id)
     const account = accounts.find((a) => a.id === requestId)
     if (!account) return { ok: false, error: "That account could not be found." }
 
@@ -465,8 +489,8 @@ export async function closeGatewayAccountWithFee(requestId: string): Promise<Clo
 
     // 4) Remove the account. If this fails after the debit, roll the debit back.
     try {
-      await query(`DELETE FROM gateway_accounts WHERE user_id = $1 AND request_id = $2`, [
-        user.id,
+      await query(`DELETE FROM gateway_accounts WHERE user_id = ANY($1) AND request_id = $2`, [
+        memberIds,
         account.id,
       ])
     } catch (delErr) {
