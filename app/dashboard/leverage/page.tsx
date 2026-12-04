@@ -576,7 +576,7 @@ export default function LeveragePage() {
         if (!cancelled) {
           if (inp) {
             const availableEur = Number(inp.availableBalance) || 0
-            const totalExposure = Number(inp.totalExposure) || 0
+            const totalExposure = Number(inp.balanceExposure ?? inp.totalExposure) || 0
             const trustScore = Number(data?.score?.finalScore) || 0
             setMarginInfo({ freeEur: Math.max(0, availableEur - totalExposure), availableEur, trustScore })
           } else {
@@ -950,7 +950,7 @@ export default function LeveragePage() {
         if (inp) {
           const netFreeEur = Math.max(
             0,
-            (Number(inp.availableBalance) || 0) - (Number(inp.totalExposure) || 0),
+            (Number(inp.availableBalance) || 0) - (Number(inp.balanceExposure ?? inp.totalExposure) || 0),
           )
           const fmtEur = (n: number) =>
             `EUR ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

@@ -326,7 +326,8 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
         // are excluded.
         const netFreeEur = Math.max(
           0,
-          (score.inputs.availableBalance || 0) - (score.inputs.totalExposure || 0),
+          (score.inputs.availableBalance || 0) -
+            (score.inputs.balanceExposure ?? score.inputs.totalExposure ?? 0),
         )
         const equityEur = convertCurrency(equity, reqCurrency, BASE_CURRENCY)
         if (equityEur > netFreeEur + 0.01) {
@@ -414,7 +415,11 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
       try {
         const cfg = await getGuaranteeConfig()
         const { score } = await gatherGuaranteeProfile(session.id, cfg)
-        freeEur = Math.max(0, (score.inputs.availableBalance || 0) - (score.inputs.totalExposure || 0))
+        freeEur = Math.max(
+          0,
+          (score.inputs.availableBalance || 0) -
+            (score.inputs.balanceExposure ?? score.inputs.totalExposure ?? 0),
+        )
       } catch (err) {
         console.log("[v0] PPI fresh-money check could not verify (rejecting):", (err as Error).message)
         return {
