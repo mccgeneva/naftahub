@@ -180,6 +180,13 @@ export interface GuaranteeInputs {
    * notional buying power (never balance cash) and does not reserve. Optional.
    */
   leverageCashExposure?: number
+  /**
+   * Borrowed money that actually SITS on the spendable balance: totalExposure
+   * minus a financed treasury security deposit (that portion is locked inside
+   * the deposit and never credited to spendable cash). Used for "own free
+   * funds" gates so the financed deposit isn't subtracted twice. Optional.
+   */
+  balanceExposure?: number
   /** Spendable balance available to service financing. */
   availableBalance: number
   /**
@@ -369,6 +376,7 @@ export function computeGuaranteeScore(inputs: GuaranteeInputs, config: Guarantee
       leverageLoad: round2(leverageLoad),
       totalExposure: round2(totalExposure),
       leverageCashExposure: round2(inputs.leverageCashExposure ?? 0),
+    balanceExposure: round2(inputs.balanceExposure ?? totalExposure),
       availableBalance: round2(available),
       incomingInflow: round2(incomingInflow),
       overdueCharges: overdue,

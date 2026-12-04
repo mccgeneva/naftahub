@@ -409,6 +409,10 @@ export async function gatherGuaranteeProfile(
     leverageLoad,
     totalExposure,
     leverageCashExposure,
+    // The financed part of a treasury security deposit is drawn down and
+    // immediately locked into the deposit (credit + "Security Deposit
+    // (financed)" debit), so it never sits on the spendable balance.
+    balanceExposure: Math.max(0, totalExposure - treasuryFinanced),
     availableBalance,
     incomingInflow,
     overdueCharges,
