@@ -141,6 +141,10 @@ export async function gatherGuaranteeProfile(
   // service is the sole exception, and only its cash proceeds (not instrument-
   // backed notional buying power) are reserved.
   let leverageCashExposure = 0
+  // Financing of the treasury security deposit (a treasury_lending approval).
+  // The deposit is a separate registry from the master account, so this never
+  // reduces the master account's free equity for leverage.
+  let treasuryLendingExposure = 0
   const financingKinds = ["leverage", "monetization", "project_funding", "treasury_lending", "internal_loan"] as const
   for (const kind of financingKinds) {
     try {
@@ -182,6 +186,7 @@ export async function gatherGuaranteeProfile(
         }
         if (exposureEur <= 0) continue
         totalExposure += exposureEur
+        if (kind === "treasury_lending") treasuryLendingExposure += exposureEur
         if (kind === "leverage") {
           leverageLoad += exposureEur
           // Only CASH-funded leverage (treasury/master/naftahub) credits real
@@ -409,10 +414,10 @@ export async function gatherGuaranteeProfile(
     leverageLoad,
     totalExposure,
     leverageCashExposure,
-    // The financed part of a treasury security deposit is drawn down and
-    // immediately locked into the deposit (credit + "Security Deposit
-    // (financed)" debit), so it never sits on the spendable balance.
-    balanceExposure: Math.max(0, totalExposure - treasuryFinanced),
+    // The treasury security deposit is a SEPARATE registry from the master
+    // account: its financing (financed_amount or a treasury_lending approval)
+    // never counts against the master account's free equity for leverage.
+    balanceExposure: Math.max(0, totalExposure - treasuryFinanced - treasuryLendingExposure),
     availableBalance,
     incomingInflow,
     overdueCharges,
