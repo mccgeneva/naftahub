@@ -265,7 +265,48 @@ export async function activateSubAccount(
   return rows[0] ? rowToSubAccount(rows[0]) : null
 }
 
-/** Administrator decision: reject a pending request. */
+  /**
+  * Administrator edit of a sub-account's details (any status). Only the keys
+  * present in `patch` are changed; an empty string clears an optional field.
+  * Currency is deliberately not editable — ledger rows are tagged per
+  * compartment and a currency switch would misstate its balance.
+  */
+  export async function updateSubAccountDetails(
+  id: string,
+  patch: {
+  label?: string
+  purpose?: string
+  beneficiaryName?: string
+  beneficiaryDetails?: string
+  iban?: string
+  bic?: string
+  adminNote?: string
+  },
+  ): Promise<SubAccount | null> {
+  await ensureTable()
+  const columns: Record<keyof typeof patch, string> = {
+  label: "label",
+  purpose: "purpose",
+  beneficiaryName: "beneficiary_name",
+  beneficiaryDetails: "beneficiary_details",
+  iban: "iban",
+  bic: "bic",
+  adminNote: "admin_note",
+  }
+  const sets: string[] = []
+  const values: unknown[] = [id]
+  for (const key of Object.keys(columns) as (keyof typeof patch)[]) {
+  const v = patch[key]
+  if (v === undefined) continue
+  values.push(key === "label" ? v : v.trim() ? v : null)
+  sets.push(`${columns[key]} = $${values.length}`)
+  }
+  if (sets.length === 0) return getSubAccountById(id)
+  const { rows } = await query(`UPDATE sub_accounts SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, values)
+  return rows[0] ? rowToSubAccount(rows[0]) : null
+  }
+
+  /** Administrator decision: reject a pending request. */
 export async function rejectSubAccount(id: string, adminNote?: string): Promise<SubAccount | null> {
   await ensureTable()
   const { rows } = await query(

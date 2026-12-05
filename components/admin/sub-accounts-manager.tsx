@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Layers, Check, X, Loader2, RefreshCw, Search, ShieldCheck, ShieldAlert, FileText, ArrowLeft, Download, UserPlus, Trash2, ScanText, RotateCcw } from "lucide-react"
+import { Layers, Check, X, Loader2, RefreshCw, Search, ShieldCheck, ShieldAlert, FileText, ArrowLeft, Download, UserPlus, Trash2, ScanText, RotateCcw, Pencil } from "lucide-react"
 import type { SubAccount, SubAccountDoc, SubAccountExtraction } from "@/lib/sub-account-types"
 import { blobFileUrl } from "@/lib/kyc-types"
 import { serviceFeeFor, formatSubAccountFee, SUB_ACCOUNT_ANNUAL_FEE, SUB_ACCOUNT_CLOSING_FEE } from "@/lib/sub-account-fees"
@@ -383,6 +383,182 @@ function ActivatePanel({
   )
 }
 
+/**
+ * Administrator editor for an existing sub-account: name, purpose, beneficiary,
+ * IBAN / SWIFT and the admin note. A valid IBAN auto-fills an empty or
+ * wrong-country SWIFT/BIC, mirroring the activation panel.
+ */
+function EditPanel({
+  row,
+  passcode,
+  onSaved,
+  onCancel,
+}: {
+  row: AdminRow
+  passcode: string
+  onSaved: (updated: AdminRow) => void
+  onCancel: () => void
+}) {
+  const [form, setForm] = useState({
+    label: row.label || "",
+    purpose: row.purpose || "",
+    beneficiaryName: row.beneficiaryName || "",
+    beneficiaryDetails: row.beneficiaryDetails || "",
+    iban: row.iban || "",
+    bic: row.bic || "",
+    adminNote: row.adminNote || "",
+  })
+  const [saving, setSaving] = useState(false)
+  const [lookingUp, setLookingUp] = useState(false)
+  const [err, setErr] = useState("")
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
+
+  const ibanCheck = useMemo(() => (form.iban.trim() ? validateIban(form.iban) : null), [form.iban])
+  const bicCheck = useMemo(() => (form.bic.trim() ? validateBic(form.bic) : null), [form.bic])
+  const ibanInvalid = !!ibanCheck && !ibanCheck.valid
+  const bicInvalid = !!bicCheck && !bicCheck.valid
+  const validIban = ibanCheck?.valid ? ibanCheck.formatted.replace(/\s/g, "") : ""
+  const countryMismatch = !!(ibanCheck?.valid && bicCheck?.valid && ibanCheck.countryCode !== bicCheck.countryCode)
+
+  const bicRef = useRef(form.bic)
+  bicRef.current = form.bic
+  const initialIban = useRef((row.iban || "").replace(/\s/g, "").toUpperCase())
+
+  useEffect(() => {
+    if (!validIban || validIban === initialIban.current) return
+    const curBic = bicRef.current.trim()
+    const curCheck = curBic ? validateBic(curBic) : null
+    const overwrite = !!(curCheck?.valid && curCheck.countryCode !== validIban.slice(0, 2))
+    if (curBic && !overwrite) return
+    let active = true
+    setLookingUp(true)
+    ;(async () => {
+      let info = await lookupBankByIban(validIban)
+      if (isGenericBankInfo(info)) {
+        try {
+          const ext = await resolveIbanExternal(validIban)
+          if (ext?.bic) info = { ...(info || { name: "", country: "", countryCode: validIban.slice(0, 2) }), bic: ext.bic }
+        } catch {
+          /* best-effort */
+        }
+      }
+      if (!active) return
+      if (info?.bic) set({ bic: info.bic })
+      else if (overwrite) set({ bic: "" })
+    })().finally(() => {
+      if (active) setLookingUp(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [validIban])
+
+  const save = async () => {
+    if (!form.label.trim()) {
+      setErr("The account name cannot be empty.")
+      return
+    }
+    setSaving(true)
+    setErr("")
+    try {
+      const res = await fetch("/api/admin/sub-accounts", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "update", pin: passcode, id: row.id, ...form }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) {
+        setErr(data?.error || "Could not save the changes.")
+        return
+      }
+      onSaved(data.subAccount as AdminRow)
+    } catch {
+      setErr("Network error while saving.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const field = (id: string, label: string, key: keyof typeof form, opts?: { mono?: boolean; placeholder?: string }) => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={`${id}-${row.id}`}>{label}</Label>
+      <Input
+        id={`${id}-${row.id}`}
+        className={`text-base ${opts?.mono ? "font-mono" : ""}`}
+        placeholder={opts?.placeholder}
+        value={form[key]}
+        onChange={(e) => set({ [key]: key === "bic" ? e.target.value.toUpperCase() : e.target.value })}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+      />
+    </div>
+  )
+
+  return (
+    <div className="mt-4 space-y-3 border-t border-border pt-3">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        <Pencil className="h-3.5 w-3.5" />
+        Edit sub-account details
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("edit-label", "Account name *", "label")}
+        {field("edit-purpose", "Purpose", "purpose")}
+        {field("edit-ben", "Beneficiary name", "beneficiaryName")}
+        {field("edit-bend", "Beneficiary details", "beneficiaryDetails")}
+        <div className="grid gap-1.5">
+          {field("edit-iban", `IBAN${row.status === "active" ? " *" : ""}`, "iban", {
+            mono: true,
+            placeholder: "LU00 0000 0000 0000 0000",
+          })}
+          {ibanInvalid ? (
+            <p className="text-[11px] text-red-600">{ibanCheck?.error}</p>
+          ) : ibanCheck?.valid ? (
+            <p className="text-[11px] text-emerald-600">
+              Valid {ibanCheck.countryName} IBAN{lookingUp ? " — looking up bank…" : ""}
+            </p>
+          ) : null}
+        </div>
+        <div className="grid gap-1.5">
+          {field("edit-bic", "SWIFT / BIC", "bic", { mono: true, placeholder: "XXXXXXXX" })}
+          {bicInvalid && <p className="text-[11px] text-red-600">{bicCheck?.error}</p>}
+          {countryMismatch && (
+            <p className="text-[11px] text-amber-600">
+              BIC country ({bicCheck?.countryCode}) differs from the IBAN country ({ibanCheck?.countryCode}).
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`edit-note-${row.id}`}>Administrator note</Label>
+        <Textarea
+          id={`edit-note-${row.id}`}
+          rows={2}
+          className="text-base"
+          value={form.adminNote}
+          onChange={(e) => set({ adminNote: e.target.value })}
+        />
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Currency ({row.currency}) can&apos;t be changed because the compartment&apos;s ledger history is held in it. The
+        client is notified when the name, IBAN or SWIFT changes.
+      </p>
+      {err && <p className="text-xs text-red-600">{err}</p>}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button className="min-h-11" onClick={() => void save()} disabled={saving || ibanInvalid || bicInvalid}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+          Save changes
+        </Button>
+        <Button variant="outline" className="min-h-11" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 type ConvertDraft = { visitorId: string; iban: string; bic: string; bankName: string; note: string }
 
 /**
@@ -601,6 +777,8 @@ export function SubAccountsManager({ passcode }: { passcode: string }) {
   const [convertBusyId, setConvertBusyId] = useState<string | null>(null)
   // OCR: retrieve identity + banking data from the furnished documents.
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
+  // Sub-account currently open in the details editor.
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1084,13 +1262,41 @@ export function SubAccountsManager({ passcode }: { passcode: string }) {
                         Requested {new Date(row.createdAt).toLocaleString()}
                       </p>
                       {row.status === "active" && row.iban && (
-                        <p className="mt-1 font-mono text-xs text-foreground">
+                        <p className="mt-1 break-all font-mono text-xs text-foreground">
                           {row.iban}
                           {row.bic ? ` · ${row.bic}` : ""}
                         </p>
                       )}
+                      {editingId !== row.id && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-3 min-h-11"
+                          onClick={() => setEditingId(row.id)}
+                        >
+                          <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                          Edit details &amp; IBAN
+                        </Button>
+                      )}
                     </div>
                   </div>
+
+                  {editingId === row.id && (
+                    <EditPanel
+                      row={row}
+                      passcode={passcode}
+                      onCancel={() => setEditingId(null)}
+                      onSaved={(updated) => {
+                        setRows((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)))
+                        setDrafts((prev) => {
+                          const next = { ...prev }
+                          delete next[updated.id]
+                          return next
+                        })
+                        setEditingId(null)
+                      }}
+                    />
+                  )}
 
                   {row.status === "pending" && row.kycDocuments && row.kycDocuments.length > 0 && (
                     <div className="mt-4 space-y-3 border-t border-border pt-3">
