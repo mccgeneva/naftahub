@@ -80,22 +80,37 @@ export const ACCOUNT_MAX_LEVERAGE: Record<LeverageAccountKey, number> = LEVERAGE
 // display copy and global guards.
 export const MAX_LEVERAGE = Math.max(...LEVERAGE_ACCOUNTS.map((a) => a.maxLeverage))
 
-// Resolve the maximum leverage permitted for a given funding category.
-export function maxLeverageFor(account: LeverageAccountKey): number {
-  return ACCOUNT_MAX_LEVERAGE[account] ?? MAX_LEVERAGE
+// Master Banking's extended ladder (above 1:30, up to 1:500) is reserved for
+// Master Accounts holding MORE than EUR 1,000,000. Below that, 1:30 is the cap.
+export const HIGH_LEVERAGE_MIN_BALANCE_EUR = 1_000_000
+export const STANDARD_LEVERAGE_CAP = 30
+
+export function qualifiesForHighLeverage(masterBalanceEur: number): boolean {
+  return Number.isFinite(masterBalanceEur) && masterBalanceEur > HIGH_LEVERAGE_MIN_BALANCE_EUR
+}
+
+// Resolve the maximum leverage permitted for a given funding category. When
+// `masterBalanceEur` is passed, the 1:500 Master Banking ceiling only applies
+// to balances above EUR 1,000,000 (otherwise capped at 1:30). When omitted
+// (admin tools), the category ceiling is returned unchanged.
+export function maxLeverageFor(account: LeverageAccountKey, masterBalanceEur?: number): number {
+  const base = ACCOUNT_MAX_LEVERAGE[account] ?? MAX_LEVERAGE
+  if (masterBalanceEur === undefined) return base
+  return qualifiesForHighLeverage(masterBalanceEur) ? base : Math.min(base, STANDARD_LEVERAGE_CAP)
 }
 
 // Selectable ratios for a funding category. Treasury financing is restricted to
 // exactly 1:5 and 1:10; every other facility offers the full 1:2 … 1:30 ladder
 // (filtered to the category's ceiling).
-export function leverageRatiosFor(account: LeverageAccountKey): number[] {
+export function leverageRatiosFor(account: LeverageAccountKey, masterBalanceEur?: number): number[] {
   if (account === "treasury") {
     return TREASURY_LEVERAGE_RATIOS.slice()
   }
   if (account === "master") {
-    return MASTER_BANKING_LEVERAGE_RATIOS.slice()
+    const masterCap = maxLeverageFor("master", masterBalanceEur)
+    return MASTER_BANKING_LEVERAGE_RATIOS.filter((r) => r <= masterCap)
   }
-  const cap = maxLeverageFor(account)
+  const cap = maxLeverageFor(account, masterBalanceEur)
   return LEVERAGE_RATIOS.filter((r) => r <= cap)
 }
 

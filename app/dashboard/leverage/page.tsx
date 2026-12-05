@@ -73,6 +73,8 @@ import {
   RISK_THRESHOLDS,
   maxLeverageFor,
   leverageRatiosFor,
+  qualifiesForHighLeverage,
+  STANDARD_LEVERAGE_CAP,
   type LeverageRequest,
   type LeverageAccountKey,
 } from "@/lib/leverage-requests-store"
@@ -694,8 +696,17 @@ export default function LeveragePage() {
   const numericRatio = Number(ratio) || LEVERAGE_RATIOS[0]
   // Leverage ceiling for the selected funding category (Treasury caps at 1:10,
   // the others at 1:30). Until an account is chosen, expose the full ladder.
-  const selectedMax = account ? maxLeverageFor(account) : MAX_LEVERAGE
-  const availableRatios = account ? leverageRatiosFor(account) : LEVERAGE_RATIOS
+  // Master Account balance (EUR) decides whether the extended 1:500 ladder is
+  // unlocked (> EUR 1,000,000) or the line is capped at 1:30.
+  const masterBalanceEur = marginInfo?.availableEur ?? 0
+  const highLeverageUnlocked = qualifiesForHighLeverage(masterBalanceEur)
+  const selectedMax = account ? maxLeverageFor(account, masterBalanceEur) : MAX_LEVERAGE
+  const availableRatios = account ? leverageRatiosFor(account, masterBalanceEur) : LEVERAGE_RATIOS
+  useEffect(() => {
+    if (account && Number(ratio) > selectedMax) {
+      setRatio(String(availableRatios[availableRatios.length - 1] ?? selectedMax))
+    }
+  }, [account, ratio, selectedMax, availableRatios])
   const projectedBuyingPower = numericEquity * numericRatio
   // Borrowed = the funded/deployable/interest-bearing sum. Instrument-backed
   // lines pledge blocked collateral (never deployed), so the ENTIRE position is
@@ -797,9 +808,9 @@ export default function LeveragePage() {
   // category's ceiling so an out-of-range value can never be submitted.
   const handleAccountChange = (next: LeverageAccountKey) => {
     setAccount(next)
-    const cap = maxLeverageFor(next)
+    const cap = maxLeverageFor(next, masterBalanceEur)
     if (Number(ratio) > cap) {
-      const allowed = leverageRatiosFor(next)
+      const allowed = leverageRatiosFor(next, masterBalanceEur)
       setRatio(String(allowed[allowed.length - 1] ?? cap))
     }
     // Leaving the Bank Instruments funding source clears any pledged collateral.
@@ -885,10 +896,14 @@ export default function LeveragePage() {
       }
     }
 
-    const cap = maxLeverageFor(account)
+    const cap = maxLeverageFor(account, masterBalanceEur)
     if (numericRatio > cap) {
       const label = LEVERAGE_ACCOUNTS.find((a) => a.key === account)?.label ?? "this account"
-      setFormError(`${label} is limited to a maximum leverage of 1:${cap}.`)
+      setFormError(
+        account === "master" && !highLeverageUnlocked
+          ? `Leverage above 1:${STANDARD_LEVERAGE_CAP} is reserved for Master Accounts holding more than EUR 1,000,000. Your line is limited to 1:${cap}.`
+          : `${label} is limited to a maximum leverage of 1:${cap}.`,
+      )
       return
     }
 
@@ -1509,6 +1524,12 @@ export default function LeveragePage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {account === "master" && !highLeverageUnlocked ? (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Leverage above 1:{STANDARD_LEVERAGE_CAP} (up to 1:500) is available only to Master Accounts
+                      holding more than EUR 1,000,000.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="space-y-2" ref={instrumentTypeRef}>
