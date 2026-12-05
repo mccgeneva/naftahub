@@ -378,6 +378,25 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
     const ratio = Number(rec.leverageRatio)
     const feeCurrency = String(rec.currency || input.currency || BASE_CURRENCY)
 
+    // HIGH-LEVERAGE ELIGIBILITY — anything above 1:30 (up to 1:500) is reserved
+    // for Master Accounts holding more than EUR 1,000,000. Fails CLOSED.
+    if (Number.isFinite(ratio) && ratio > 30) {
+      let masterBalanceEur = 0
+      try {
+        const prof = await gatherGuaranteeProfile(session.id, await getGuaranteeConfig())
+        masterBalanceEur = prof.score.inputs.availableBalance || 0
+      } catch (err) {
+        console.log("[v0] high-leverage balance check failed (blocking):", (err as Error).message)
+      }
+      if (!(masterBalanceEur > 1_000_000)) {
+        return {
+          ok: false,
+          error:
+            "Leverage above 1:30 (up to 1:500) is reserved for Master Accounts holding more than EUR 1,000,000. Choose a ratio of 1:30 or lower.",
+        }
+      }
+    }
+
     // DOUBLE-PLEDGE BAN — a bank instrument already securing a live facility
     // (leverage / loan / monetization / PPP) cannot back another leverage line
     // ("debit on debit"). Authoritative backstop for the client picker guard.
