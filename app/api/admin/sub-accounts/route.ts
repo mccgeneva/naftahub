@@ -16,6 +16,7 @@ import {
   dismissSubAccountForAdmin,
   setSubAccountExtraction,
   sweepSubAccountBalanceToMain,
+  updateSubAccountDetails,
 } from "@/lib/sub-account-db"
 import { insertNotification } from "@/lib/notifications-db"
 import { upsertLedgerEntry } from "@/lib/ledger-db"
@@ -377,6 +378,54 @@ export async function POST(req: Request) {
         href: "/dashboard/sub-accounts",
       })
       return NextResponse.json({ ok: true, subAccount: updated })
+    }
+
+    if (op === "update") {
+      const id = typeof body.id === "string" ? body.id : ""
+      if (!id) return NextResponse.json({ ok: false, error: "Missing sub-account id." })
+      const existing = await getSubAccountById(id)
+      if (!existing) return NextResponse.json({ ok: false, error: "Sub-account not found." })
+
+      const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : undefined)
+      const label = str("label")?.trim()
+      if (label !== undefined && !label) return NextResponse.json({ ok: false, error: "The account name cannot be empty." })
+
+      const rawIban = str("iban")
+      const iban = rawIban === undefined ? undefined : rawIban.replace(/\s+/g, "").toUpperCase()
+      if (iban) {
+        const check = validateIban(iban)
+        if (!check.valid) return NextResponse.json({ ok: false, error: check.error || "Invalid IBAN." })
+      } else if (iban === "" && existing.status === "active") {
+        return NextResponse.json({ ok: false, error: "An active sub-account must keep an IBAN." })
+      }
+      const rawBic = str("bic")
+      const bic = rawBic === undefined ? undefined : rawBic.trim().toUpperCase()
+      if (bic) {
+        const check = validateBic(bic)
+        if (!check.valid) return NextResponse.json({ ok: false, error: check.error || "Invalid SWIFT / BIC." })
+      }
+
+      const updated = await updateSubAccountDetails(id, {
+        label,
+        purpose: str("purpose")?.trim(),
+        beneficiaryName: str("beneficiaryName")?.trim(),
+        beneficiaryDetails: str("beneficiaryDetails")?.trim(),
+        iban,
+        bic,
+        adminNote: str("adminNote")?.trim(),
+      })
+      if (!updated) return NextResponse.json({ ok: false, error: "The sub-account could not be updated." })
+
+      if (updated.iban !== existing.iban || updated.bic !== existing.bic || updated.label !== existing.label) {
+        await insertNotification({
+          userId: updated.userId,
+          tone: "info",
+          title: "Sub-account details updated",
+          body: `The administrator updated your "${updated.label}" sub-account.${updated.iban ? ` IBAN ${updated.iban}${updated.bic ? ` · ${updated.bic}` : ""}.` : ""}`,
+          href: "/dashboard/sub-accounts",
+        }).catch(() => {})
+      }
+      return NextResponse.json({ ok: true, subAccount: { ...updated, ...holderFor(updated, clients) } })
     }
 
     if (op === "reject") {
