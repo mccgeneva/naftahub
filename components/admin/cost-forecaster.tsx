@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ADMIN_PASSCODE } from "@/lib/admin-config"
 import { convertCurrency } from "@/lib/fx"
 import { leverageApplicationCharges } from "@/lib/leverage-audit-fee"
-import { borrowedFundsFor, debitInterestRateFor, LEVERAGE_RATIOS } from "@/lib/leverage-rates"
+import { borrowedFundsFor, debitInterestRateFor, MASTER_BANKING_LEVERAGE_RATIOS } from "@/lib/leverage-rates"
 import { computeMonetizationEquity } from "@/lib/monetization-equity"
 import { computeAcquisitionFee, ACQUISITION_FEE_RATES, type AcquisitionAction } from "@/lib/instrument-marketplace"
 import { instrumentUpgradeFee } from "@/lib/instrument-upgrade"
@@ -542,7 +542,7 @@ export function CostForecaster() {
           {service === "monetize" && <NumberField id="cf-ltv" label="LTV % (1–100)" value={ltv} onChange={setLtv} />}
           {service === "leverage" && (
             <>
-              <Choice label="Ratio" value={ratio} onChange={setRatio} options={LEVERAGE_RATIOS.map((r) => [String(r), `1:${r}`])} />
+              <Choice label="Ratio" value={ratio} onChange={setRatio} options={MASTER_BANKING_LEVERAGE_RATIOS.map((r) => [String(r), `1:${r}`])} />
               <Choice
                 label="Funded by"
                 value={funding}
