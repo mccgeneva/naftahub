@@ -37,6 +37,7 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
   const [draft, setDraft] = useState<PpiParams>(DEFAULT_PPI_PARAMS)
   const [equity, setEquity] = useState("1000000")
   const [score, setScore] = useState(10)
+  const [exRatio, setExRatio] = useState(500)
 
   const call = useCallback(
     async (body: Record<string, unknown>) => {
@@ -170,6 +171,43 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
                 </p>
               </div>
 
+              <div className="flex flex-col gap-4 rounded-lg border border-border bg-muted/40 p-4">
+                <p className="text-sm font-semibold">Example customer</p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="ppi-equity">Equity (EUR)</Label>
+                    <MoneyInput id="ppi-equity" value={equity} onValueChange={setEquity} className="h-11 text-base" />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="ppi-ratio">Leverage</Label>
+                    <Select value={String(exRatio)} onValueChange={(v) => setExRatio(Number(v))}>
+                      <SelectTrigger id="ppi-ratio" className="h-11 w-full text-base">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RATIOS.map((r) => (
+                          <SelectItem key={r} value={String(r)}>
+                            1:{r}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <ParamSlider
+                    label="Trust score"
+                    value={score.toFixed(1)}
+                    min={0}
+                    max={40}
+                    step={0.5}
+                    current={score}
+                    onChange={setScore}
+                  />
+                </div>
+                <ExampleBreakdown equity={eq} ratio={exRatio} score={score} before={effective} after={draft} />
+              </div>
+
+              <p className="text-sm font-semibold">Tune the price — the example above updates live</p>
+
               <ParamSlider
                 label="Base PPI rate"
                 value={`${(draft.baseRate * 100).toFixed(2)}%`}
@@ -178,6 +216,9 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
                 step={0.01}
                 current={draft.baseRate * 100}
                 onChange={(v) => set("baseRate", v / 100)}
+                hint={`The main price: % of the insured amount. On the example, every 0.10% = ${eur(
+                  breakdown(eq, exRatio, score, draft).insured * 0.001 * breakdown(eq, exRatio, score, draft).taperF,
+                )} before the trust score.`}
               />
               <ParamSlider
                 label="Minimum floor rate"
@@ -187,6 +228,7 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
                 step={0.01}
                 current={draft.floorRate * 100}
                 onChange={(v) => set("floorRate", v / 100)}
+                hint="The lowest price a very trusted customer can get. A good trust score can never push PPI below this."
               />
               <ParamSlider
                 label="Insure up to ratio"
@@ -196,6 +238,9 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
                 step={10}
                 current={draft.capRatio}
                 onChange={(v) => set("capRatio", v)}
+                hint={`Buying power above this leverage is not insured (and not charged). Example: 1:${exRatio} with cap 1:${draft.capRatio} insures ${eur(
+                  eq * Math.min(exRatio, draft.capRatio),
+                )} instead of ${eur(eq * exRatio)}.`}
               />
               <ParamSlider
                 label="High-leverage discount"
@@ -205,6 +250,12 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
                 step={0.05}
                 current={draft.taper}
                 onChange={(v) => set("taper", v)}
+                hint={`0 = no discount. Higher = cheaper the bigger the leverage. Now the 1:${exRatio} rate is multiplied by ${breakdown(
+                  eq,
+                  exRatio,
+                  score,
+                  draft,
+                ).taperF.toFixed(3)} (${Math.round((1 - breakdown(eq, exRatio, score, draft).taperF) * 100)}% off).`}
               />
 
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -233,21 +284,10 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
           <CardDescription>Current price vs. the settings above, for a sample application.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="ppi-equity">Sample equity (EUR)</Label>
-              <MoneyInput id="ppi-equity" value={equity} onValueChange={setEquity} className="h-11 text-base" />
-            </div>
-            <ParamSlider
-              label="Sample trust score"
-              value={score.toFixed(1)}
-              min={0}
-              max={40}
-              step={0.5}
-              current={score}
-              onChange={setScore}
-            />
-          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Same example customer ({eur(eq)} equity, trust score {score.toFixed(1)}) at every leverage. Crossed-out =
+            price today, bold = price with your new settings.
+          </p>
           <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
             {rows.map((row) => (
               <li key={row.r} className="flex items-center justify-between gap-3 px-3 py-3">
@@ -292,6 +332,72 @@ export function PpiSettingsManager({ passcode }: { passcode: string }) {
   )
 }
 
+function breakdown(equity: number, ratio: number, score: number, p: PpiParams) {
+  const buyingPower = equity * ratio
+  const insured = equity * Math.min(ratio, p.capRatio)
+  const taperF = ratio > 30 ? Math.pow(30 / ratio, p.taper) : 1
+  const base = p.baseRate * taperF * insured
+  const floor = p.floorRate * taperF * insured
+  const trustAdjusted = (base / 100) * score
+  const total = leveragePpiPremium(equity, ratio, score, p)
+  return { buyingPower, insured, taperF, base, floor, trustAdjusted, total }
+}
+
+function ExampleBreakdown(props: {
+  equity: number
+  ratio: number
+  score: number
+  before: PpiParams
+  after: PpiParams
+}) {
+  const { equity, ratio, score, before, after } = props
+  const a = breakdown(equity, ratio, score, after)
+  const b = breakdown(equity, ratio, score, before)
+  const floorWins = a.floor >= a.trustAdjusted
+  const lines: Array<[string, string]> = [
+    ["Buying power", `${eur(equity)} × ${ratio} = ${eur(a.buyingPower)}`],
+    [
+      "Amount insured",
+      a.insured < a.buyingPower ? `capped at 1:${after.capRatio} → ${eur(a.insured)}` : `${eur(a.insured)} (all of it)`,
+    ],
+    [
+      "Base premium",
+      `${(after.baseRate * 100).toFixed(2)}%${a.taperF < 1 ? ` × ${a.taperF.toFixed(3)} discount` : ""} = ${eur(a.base)}`,
+    ],
+    ["Trust score adjust", `${eur(a.base)} ÷ 100 × ${score.toFixed(1)} = ${eur(a.trustAdjusted)}`],
+    ["Minimum floor", `${(after.floorRate * 100).toFixed(2)}% = ${eur(a.floor)}`],
+  ]
+  return (
+    <div className="flex flex-col gap-3">
+      <dl className="flex flex-col gap-2 text-sm">
+        {lines.map(([k, v]) => (
+          <div key={k} className="flex flex-col gap-0.5">
+            <dt className="text-xs text-muted-foreground">{k}</dt>
+            <dd className="font-mono tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-col gap-1 rounded-md border border-primary/30 bg-background p-3">
+        <span className="text-xs text-muted-foreground">
+          Customer pays the higher of trust-adjusted and floor ({floorWins ? "floor applies" : "trust price applies"})
+        </span>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="font-mono text-xs text-muted-foreground line-through tabular-nums">{eur(b.total)} today</span>
+          <span className="font-mono text-lg font-semibold text-primary tabular-nums">{eur(a.total)}</span>
+        </div>
+        {b.total - a.total > 0.5 && (
+          <span className="text-xs font-medium text-emerald-600">
+            Saves {eur(b.total - a.total)} ({Math.round(((b.total - a.total) / Math.max(b.total, 1)) * 100)}% cheaper)
+          </span>
+        )}
+        <span className="text-xs text-muted-foreground">
+          = {a.buyingPower > 0 ? ((a.total / a.buyingPower) * 100).toFixed(3) : "0"}% of buying power
+        </span>
+      </div>
+    </div>
+  )
+}
+
 function ParamSlider(props: {
   label: string
   value: string
@@ -300,6 +406,7 @@ function ParamSlider(props: {
   step: number
   current: number
   onChange: (v: number) => void
+  hint?: string
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -316,6 +423,7 @@ function ParamSlider(props: {
         aria-label={props.label}
         className="py-2"
       />
+      {props.hint && <p className="text-xs leading-relaxed text-muted-foreground">{props.hint}</p>}
     </div>
   )
 }
