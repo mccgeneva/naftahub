@@ -10,7 +10,7 @@ export const runtime = "nodejs"
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Safari/537.36"
 const FAST_TTL_MS = 1500
-const SPOT_TTL_MS = 30_000
+const SPOT_TTL_MS = 4_000
 const SPOT_METALS: Record<string, string> = { "XAU/USD": "XAU", "XAG/USD": "XAG" }
 const DEFAULT_FUTURES_PREMIUM = 1.0075
 
