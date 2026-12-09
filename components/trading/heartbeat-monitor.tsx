@@ -183,6 +183,36 @@ export function HeartbeatMonitor({
     }
   }, [instrument, instrument?.price, pushTick])
 
+  // Fast real-price stream: poll a single-symbol quote every 2s so the trace
+  // keeps moving between the slower page-wide market refreshes.
+  useEffect(() => {
+    const sym = instrument?.symbol
+    if (!sym || !marketOpen) return
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/market/stream?symbol=${encodeURIComponent(sym)}`, { cache: "no-store" })
+        if (!res.ok) return
+        const data = (await res.json()) as { price?: number }
+        const p = data.price
+        if (cancelled || typeof p !== "number" || !(p > 0)) return
+        lastFeedAt.current = Date.now()
+        if (p !== anchorRef.current) {
+          anchorRef.current = p
+          pushTick(p, true)
+        }
+      } catch {
+        // keep last price
+      }
+    }
+    void poll()
+    const id = setInterval(poll, 2000)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+    }
+  }, [instrument?.symbol, marketOpen, pushTick])
+
   // Micro-ticks between feed updates: a mean-reverting walk anchored to the
   // last real price, so the trace never drifts away from the market.
   useEffect(() => {
