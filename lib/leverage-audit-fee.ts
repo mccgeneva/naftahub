@@ -23,6 +23,7 @@
 
 import { ppiFromTrustScore } from "@/lib/ppi-trust"
 import { MAX_FEE_LEVERAGE_RATIO } from "@/lib/leverage-rates"
+import { DEFAULT_PPI_PARAMS, type PpiParams } from "@/lib/ppi-params"
 
 /** 0.001% = 0.00001 as a decimal. */
 export const LEVERAGE_AUDIT_FEE_RATE = 0.00001
@@ -82,13 +83,20 @@ export const LEVERAGE_PPI_MIN_RATE = 0.006
  * realistic market minimum. With no score the base premium is returned.
  * Returns 0 for any non-finite or non-positive input.
  */
-export function leveragePpiPremium(equity: number, ratio: number, trustScore?: number): number {
+export function leveragePpiPremium(
+  equity: number,
+  ratio: number,
+  trustScore?: number,
+  params?: PpiParams,
+): number {
   if (!Number.isFinite(equity) || !Number.isFinite(ratio)) return 0
   if (equity <= 0 || ratio <= 0) return 0
-  const buyingPower = equity * ratio
-  const base = round2(LEVERAGE_PPI_RATE * buyingPower)
+  const p = params ?? { ...DEFAULT_PPI_PARAMS, baseRate: LEVERAGE_PPI_RATE, floorRate: LEVERAGE_PPI_MIN_RATE }
+  const insured = equity * Math.min(ratio, p.capRatio)
+  const taperF = ratio > 30 && p.taper > 0 ? Math.pow(30 / ratio, p.taper) : 1
+  const base = round2(p.baseRate * taperF * insured)
   if (trustScore === undefined) return base
-  const floor = round2(LEVERAGE_PPI_MIN_RATE * buyingPower)
+  const floor = round2(p.floorRate * taperF * insured)
   return round2(Math.max(floor, ppiFromTrustScore(base, trustScore)))
 }
 
@@ -113,9 +121,10 @@ export function leverageApplicationCharges(
   equity: number,
   ratio: number,
   trustScore?: number,
+  params?: PpiParams,
 ): LeverageApplicationCharges {
   const auditFee = leverageAuditFee(equity, ratio)
-  const ppi = leveragePpiPremium(equity, ratio, trustScore)
+  const ppi = leveragePpiPremium(equity, ratio, trustScore, params)
   const buyingPower = Number.isFinite(equity) && Number.isFinite(ratio) && equity > 0 && ratio > 0 ? equity * ratio : 0
   return { buyingPower, auditFee, ppi, total: round2(auditFee + ppi) }
 }

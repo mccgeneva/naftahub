@@ -85,6 +85,7 @@ import { usePPPRequests } from "@/lib/ppp-requests-store"
 import { useLedger } from "@/lib/ledger-store"
 import { postedLeverageInterest } from "@/lib/leverage-financing"
 import { leverageApplicationCharges } from "@/lib/leverage-audit-fee"
+import type { PpiParams } from "@/lib/ppi-params"
 import { isLiveRequest } from "@/lib/live-request"
 import { Checkbox } from "@/components/ui/checkbox"
 import { GuaranteeScoreCard } from "@/components/dashboard/guarantee-score-card"
@@ -731,7 +732,21 @@ export default function LeveragePage() {
   const deployableFunds = instrumentFunded ? projectedBorrowed : projectedBuyingPower
   // Upfront charges (audit & compliance fee + PPI premium), charged together to
   // the Master Account on confirmation whether the line is accepted or not.
-  const applicationCharges = leverageApplicationCharges(numericEquity, numericRatio, marginInfo?.trustScore)
+  // Admin-set PPI pricing for this customer (falls back to defaults if unavailable).
+  const [ppiParams, setPpiParams] = useState<PpiParams | undefined>(undefined)
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/ppi-params", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.params) setPpiParams(d.params as PpiParams)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [isRequestOpen])
+  const applicationCharges = leverageApplicationCharges(numericEquity, numericRatio, marginInfo?.trustScore, ppiParams)
   const auditFee = applicationCharges.auditFee
   const ppiPremium = applicationCharges.ppi
   const totalUpfrontCharge = applicationCharges.total
@@ -796,7 +811,7 @@ export default function LeveragePage() {
     const cap = currency === BASE_CURRENCY ? freeInCcy : Math.min(freeInCcy, Math.max(0, balanceFor(currency)))
     if (!(cap > 0)) return 0
     const fits = (e: number) =>
-      e + leverageApplicationCharges(e, numericRatio, marginInfo?.trustScore).total <= cap + 0.005
+      e + leverageApplicationCharges(e, numericRatio, marginInfo?.trustScore, ppiParams).total <= cap + 0.005
     let lo = 0
     let hi = cap
     for (let i = 0; i < 60; i++) {
@@ -807,7 +822,7 @@ export default function LeveragePage() {
     return Math.floor(lo * 100) / 100
   })()
   const maxEquityCharges =
-    maxEquity && maxEquity > 0 ? leverageApplicationCharges(maxEquity, numericRatio, marginInfo?.trustScore).total : 0
+    maxEquity && maxEquity > 0 ? leverageApplicationCharges(maxEquity, numericRatio, marginInfo?.trustScore, ppiParams).total : 0
 
   // When the funding category changes, clamp the chosen ratio to that
   // category's ceiling so an out-of-range value can never be submitted.

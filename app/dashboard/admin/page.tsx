@@ -138,6 +138,7 @@ import { OutgoingBlocksManager } from "@/components/admin/outgoing-blocks-manage
 import { FeeTierManager } from "@/components/admin/fee-tier-manager"
 import { ManagedMandateManager } from "@/components/admin/managed-mandate-manager"
 import { FeeCashbackManager } from "@/components/admin/fee-cashback-manager"
+import { PpiSettingsManager } from "@/components/admin/ppi-settings-manager"
 import { SwiftSimulationTool } from "@/components/admin/swift-simulation-tool"
 import { CostForecaster } from "@/components/admin/cost-forecaster"
 import { SourceOfFundsManager } from "@/components/admin/source-of-funds-manager"
@@ -2532,6 +2533,7 @@ export default function AdminPage() {
         { id: "outgoingblocks", label: "Outgoing Blocks", description: "Suspend a selected user's outgoing payments and/or trading for a period, with an explanation shown on every auto-rejection. Incoming is never affected.", icon: Ban, count: 0 },
         { id: "mandates", label: "Managed Mandates", description: "Reserve client capital, record realised distributions and credit them after a second administrator approves.", icon: Coins, count: 0 },
         { id: "feetiers", label: "Transaction Fees", description: "Edit the marginal tiered fee brackets applied to incoming, internal and outgoing payments.", icon: Percent, count: 0 },
+        { id: "ppipricing", label: "PPI Pricing", description: "Adjust leverage PPI insurance costs (1:100 to 1:500) for all customers or one specific customer.", icon: HandCoins, count: 0 },
         { id: "feecashback", label: "Fee Cashback", description: "Authorise a cashback % that reduces platform fees — globally, per product type, or per customer.", icon: HandCoins, count: 0 },
         { id: "swiftsimulation", label: "SWIFT Simulation (Training)", description: "Generate a clearly-watermarked MT103-style training worksheet from payment-note data. Fictitious codes only; every generation is logged.", icon: FlaskConical, count: 0 },
   { id: "guarantees", label: "Guarantees Accumulator", description: "Independent trust/risk scoring. Tune the factor weights and high-risk threshold; high-risk accounts are blocked from opening new financing.", icon: ShieldAlert, count: 0 },
@@ -5679,6 +5681,7 @@ export default function AdminPage() {
             {activeView === "feetiers" && <FeeTierManager passcode={ADMIN_PASSCODE} />}
             {activeView === "mandates" && <ManagedMandateManager passcode={ADMIN_PASSCODE} />}
             {activeView === "feecashback" && <FeeCashbackManager passcode={ADMIN_PASSCODE} />}
+            {activeView === "ppipricing" && <PpiSettingsManager passcode={ADMIN_PASSCODE} />}
             {activeView === "swiftsimulation" && <SwiftSimulationTool />}
             {activeView === "costforecast" && <CostForecaster />}
             {activeView === "sourceoffunds" && <SourceOfFundsManager />}

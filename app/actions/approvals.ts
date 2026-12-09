@@ -43,6 +43,8 @@ import { cashbackNote, applyCashback, formatCashbackPct } from "@/lib/fee-cashba
 import { leverageApplicationCharges } from "@/lib/leverage-audit-fee"
 import { computeMonetizationEquity } from "@/lib/monetization-equity"
 import { readStampedTrustScore } from "@/lib/ppi-trust"
+import { readStampedPpiParams, type PpiParams } from "@/lib/ppi-params"
+import { getPpiParamsForOwner } from "@/lib/ppi-params-db"
 import { buildTradingFundPosts, TRADING_FUND_MONTHLY_ROI, type TradingFundPauseWindow } from "@/lib/trading-fund"
 import {
   buildPppRoiPosts,
@@ -362,6 +364,14 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
   // approve-settlement, PPI negotiation and refund all recompute the identical
   // premium. Applies to leverage & monetization. Fails soft → base premium.
   let ppiTrustScore: number | undefined
+  let ppiParams: PpiParams | undefined
+  if (input.kind === "leverage") {
+    try {
+      ppiParams = await getPpiParamsForOwner(await resolveDataOwnerIdFor(session.id))
+    } catch (err) {
+      console.log("[v0] PPI params fetch failed (using defaults):", (err as Error).message)
+    }
+  }
   if (input.kind === "leverage" || input.kind === "monetization") {
     try {
       const cfg = await getGuaranteeConfig()
@@ -418,7 +428,7 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
     // at all (never a dead end). Only the NORMAL submit must cover the full
     // combined total. Fails CLOSED (a balance that can't be verified blocks).
     const isPpiAppeal = rec.ppiAppeal === true
-    const charges = leverageApplicationCharges(equity, ratio, ppiTrustScore)
+    const charges = leverageApplicationCharges(equity, ratio, ppiTrustScore, ppiParams)
 
     // PPI = FRESH MONEY ONLY. The PPI premium can never be financed by a debit
     // (borrowed/leveraged/loan proceeds, overdraft, or a held/appeal reserve). It
@@ -790,6 +800,7 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
     if (rec.ppiTrustScore === undefined || rec.ppiTrustScore === null) {
       if (ppiTrustScore !== undefined) rec.ppiTrustScore = ppiTrustScore
     }
+    if (input.kind === "leverage" && ppiParams && !rec.ppiParams) rec.ppiParams = ppiParams
     payloadObj.record = rec
     input.payload = payloadObj
   }
@@ -898,7 +909,7 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
       const ratio = Number(rec.leverageRatio)
       const feeCurrency = String(rec.currency || input.currency || BASE_CURRENCY)
       const isPpiAppeal = rec.ppiAppeal === true
-      const charges = leverageApplicationCharges(equity, ratio, ppiTrustScore)
+      const charges = leverageApplicationCharges(equity, ratio, ppiTrustScore, ppiParams)
       if (charges.total > 0) {
         const fmtCcy = (n: number) =>
           `${feeCurrency} ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -4539,7 +4550,7 @@ async function applyLeverageChargeSettlement(
   const equity = Number(lrec.equity)
   const ratio = Number(lrec.leverageRatio)
   const feeCurrency = String(lrec.currency || updated.currency || BASE_CURRENCY)
-  const charges = leverageApplicationCharges(equity, ratio, readStampedTrustScore(lrec))
+  const charges = leverageApplicationCharges(equity, ratio, readStampedTrustScore(lrec), readStampedPpiParams(lrec))
   const negotiated = Number(lrec.negotiatedPpi)
   const finalPpi = Number.isFinite(negotiated) && negotiated >= 0 ? negotiated : charges.ppi
   const ownerId = await resolveDataOwnerIdFor(updated.userId)
@@ -6292,7 +6303,7 @@ export async function adminAdjustLeveragePpi(
     const equity = Number(record.equity)
     const ratio = Number(record.leverageRatio)
     const feeCurrency = String(record.currency || existing.currency || BASE_CURRENCY)
-    const originalPpi = leverageApplicationCharges(equity, ratio, readStampedTrustScore(record)).ppi
+    const originalPpi = leverageApplicationCharges(equity, ratio, readStampedTrustScore(record), readStampedPpiParams(record)).ppi
     if (!(originalPpi > 0)) {
       return { ok: false, error: "This application has no PPI premium to negotiate." }
     }
