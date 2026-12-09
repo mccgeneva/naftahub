@@ -197,10 +197,10 @@ export function HeartbeatMonitor({
         const p = data.price
         if (cancelled || typeof p !== "number" || !(p > 0)) return
         lastFeedAt.current = Date.now()
-        if (p !== anchorRef.current) {
-          anchorRef.current = p
-          pushTick(p, true)
-        }
+        // Push every confirmed quote (even unchanged) so the trace keeps
+        // advancing to "now" instead of freezing between price changes.
+        anchorRef.current = p
+        pushTick(p, true)
       } catch {
         // keep last price
       }
