@@ -748,7 +748,7 @@ export default function LeveragePage() {
   // (available balance may go negative), pending administrator review.
   // The PPI appeal (reserving the PPI as a hold the client can't fund) is
   // disabled: PPI must be paid with fresh money, so an unfunded PPI is rejected.
-  const canAppealPpi = false
+  // (canAppealPpi is derived below, once the fresh-funds figure is known.)
 
   // MARGIN AVAILABILITY (cash-funded lines). The equity a client pledges must be
   // money they actually hold. For an EUR line the cap is FREE EQUITY (available
@@ -781,6 +781,11 @@ export default function LeveragePage() {
   const freshFundsNeededEur = ppiEur + marginEurForPpi
   const ppiExceedsFreshFunds =
     totalUpfrontCharge > 0 && freshFundsEur !== null && freshFundsNeededEur > freshFundsEur + 0.01
+  // COST NEGOTIATION — when his own funds can't cover the charges (or margin),
+  // the client can still submit and ask the administrator to negotiate the
+  // costs. Charges are reserved as holds; the admin modifies them and decides.
+  const canAppealPpi =
+    totalUpfrontCharge > 0 && (ppiExceedsFreshFunds || !canAffordCharges || equityExceedsMargin)
 
   // MAX EQUITY — the largest margin he can commit so that margin + audit fee +
   // PPI (both of which grow with the margin) still fit in his own funds.
@@ -919,7 +924,7 @@ export default function LeveragePage() {
         )
         return
       }
-      if (ppiExceedsFreshFunds && freshFundsEur !== null) {
+      if (!appeal && ppiExceedsFreshFunds && freshFundsEur !== null) {
         setFormError(
           `Rejected: the ${formatMoney2(ppiEur, BASE_CURRENCY)} PPI premium${
             marginEurForPpi > 0 ? ` plus your ${formatMoney2(marginEurForPpi, BASE_CURRENCY)} margin` : ""
@@ -956,7 +961,7 @@ export default function LeveragePage() {
     // loan-funded account is blocked here with a clear message. The authoritative
     // gate also lives on the server (submitApproval). Instrument-funded lines are
     // backed by the pledged instrument and skip this check.
-    if (account === "treasury" || account === "master" || account === "naftahub") {
+    if (!appeal && (account === "treasury" || account === "master" || account === "naftahub")) {
       setCheckingMargin(true)
       try {
         const res = await fetch("/api/guarantees", { credentials: "include", cache: "no-store" })
@@ -1804,10 +1809,10 @@ export default function LeveragePage() {
                   // Can't fund the full PPI but can cover the audit fee → appeal.
                   <Button
                     onClick={() => void submitRequest({ appeal: true })}
-                    disabled={checkingMargin || !feeAcknowledged || equityExceedsMargin}
-                    className="bg-amber-500 text-amber-950 hover:bg-amber-500/90"
+                    disabled={checkingMargin || !feeAcknowledged}
+                    className="w-full bg-amber-500 text-amber-950 hover:bg-amber-500/90 sm:w-auto"
                   >
-                    {checkingMargin ? "Checking margin…" : "Make Appeal / Negotiate Costs"}
+                    {checkingMargin ? "Checking…" : "Submit & Negotiate Costs"}
                     {!checkingMargin && <ArrowRight className="ml-2 h-4 w-4" />}
                   </Button>
                 ) : (

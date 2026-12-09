@@ -455,7 +455,19 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
         ? convertCurrency(equity, feeCurrency, BASE_CURRENCY)
         : 0
       const neededEur = chargesEur + marginEur
-      if (neededEur > freeEur + 0.01) {
+      if (neededEur > freeEur + 0.01 && isPpiAppeal) {
+        // COST NEGOTIATION — the client could not fund the charges from his own
+        // money and asked the administrator to negotiate. The application is
+        // still submitted (charges reserved as holds), flagged for review; the
+        // administrator negotiates/modifies the costs and decides.
+        leverageReviewFlags.push(
+          `Cost negotiation requested: audit fee + PPI (${fmtEur(chargesEur)})${
+            marginEur > 0 ? ` + margin ${fmtEur(marginEur)}` : ""
+          } exceed the client's own free funds (${fmtEur(freeEur)}) by ${fmtEur(
+            neededEur - freeEur,
+          )}. Negotiate the costs before approving.`,
+        )
+      } else if (neededEur > freeEur + 0.01) {
         return {
           ok: false,
           error: `Rejected: the audit fee and PPI insurance premium (${fmtEur(chargesEur)})${
