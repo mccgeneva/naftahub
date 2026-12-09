@@ -100,6 +100,7 @@ import { applyCashback, formatCashbackPct } from "@/lib/fee-cashback"
 import { leverageApplicationCharges } from "@/lib/leverage-audit-fee"
 import { computeMonetizationEquity } from "@/lib/monetization-equity"
 import { readStampedTrustScore } from "@/lib/ppi-trust"
+import { readStampedPpiParams } from "@/lib/ppi-params"
 import { yieldCancellationPenalty, YIELD_EARLY_CANCELLATION_PENALTY_RATE } from "@/lib/ppp-yield"
 import {
   getClientFinancialSnapshotAdmin,
@@ -231,7 +232,7 @@ function leveragePpiInfo(req: ApprovalRequest): {
   >
   const equity = Number(rec.equity)
   const ratio = Number(rec.leverageRatio)
-  const original = leverageApplicationCharges(equity, ratio, readStampedTrustScore(rec)).ppi
+  const original = leverageApplicationCharges(equity, ratio, readStampedTrustScore(rec), readStampedPpiParams(rec)).ppi
   if (!(original > 0)) return null
   const currency = String(rec.currency || req.currency || "EUR")
   const neg = Number(rec.negotiatedPpi)
@@ -1168,7 +1169,7 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
     // client needs to fit — when this is a leverage line; blank otherwise.
     let suggested = ""
     if (req.kind === "leverage") {
-      const total = leverageApplicationCharges(Number(rec.equity), Number(rec.leverageRatio), readStampedTrustScore(rec)).total
+      const total = leverageApplicationCharges(Number(rec.equity), Number(rec.leverageRatio), readStampedTrustScore(rec), readStampedPpiParams(rec)).total
       if (total > 0) suggested = total.toFixed(2)
     }
     setTopUpValue(suggested)
@@ -2058,6 +2059,7 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
                     Number(leverageRec.equity),
                     Number(leverageRec.leverageRatio),
                     readStampedTrustScore(leverageRec),
+                    readStampedPpiParams(leverageRec),
                   )
                 : null
               const leverageFeeCurrency = String(leverageRec.currency || req.currency || "EUR")
