@@ -118,7 +118,7 @@ export function HeartbeatMonitor({
   const [windowMs, setWindowMs] = usePersistentState<number>(key("mcc.heartbeat.window.v1"), 60_000)
   const [autoZoom, setAutoZoom] = usePersistentState<boolean>(key("mcc.heartbeat.auto.v1"), true)
   const [sensitivity, setSensitivity] = usePersistentState<number>(key("mcc.heartbeat.sens.v1"), 5_000)
-  const [microTicks, setMicroTicks] = usePersistentState<boolean>(key("mcc.heartbeat.micro.v2"), false)
+  const [microTicks, setMicroTicks] = usePersistentState<boolean>(key("mcc.heartbeat.micro.v3"), true)
 
   // Opening from a specific symbol takes precedence over the remembered one.
   // Applied unconditionally: the remembered value hydrates from storage in an
@@ -222,9 +222,13 @@ export function HeartbeatMonitor({
       const base = anchorRef.current
       if (!Number.isFinite(base) || base <= 0) return
       const cur = ps.length ? ps[ps.length - 1] : base
-      const burst = Math.random() < 0.04 ? 3.5 : 1
-      const vol = base * 0.00011 * burst
-      const next = cur + (base - cur) * 0.045 + (Math.random() - 0.5) * vol * 2
+      const burst = Math.random() < 0.04 ? 2.5 : 1
+      const vol = base * 0.00004 * burst
+      // Glide toward the latest real quote, with a small jitter, and never
+      // stray more than ~0.02% from it.
+      const band = base * 0.0002
+      let next = cur + (base - cur) * 0.18 + (Math.random() - 0.5) * vol * 2
+      next = Math.min(base + band, Math.max(base - band, next))
       pushTick(next, false)
     }, 110)
     return () => clearInterval(id)
