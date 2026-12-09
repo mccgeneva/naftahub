@@ -118,7 +118,7 @@ export function HeartbeatMonitor({
   const [windowMs, setWindowMs] = usePersistentState<number>(key("mcc.heartbeat.window.v1"), 60_000)
   const [autoZoom, setAutoZoom] = usePersistentState<boolean>(key("mcc.heartbeat.auto.v1"), true)
   const [sensitivity, setSensitivity] = usePersistentState<number>(key("mcc.heartbeat.sens.v1"), 5_000)
-  const [microTicks, setMicroTicks] = usePersistentState<boolean>(key("mcc.heartbeat.micro.v1"), true)
+  const [microTicks, setMicroTicks] = usePersistentState<boolean>(key("mcc.heartbeat.micro.v2"), false)
 
   // Opening from a specific symbol takes precedence over the remembered one.
   // Applied unconditionally: the remembered value hydrates from storage in an
