@@ -95,6 +95,9 @@ async function fetchBatch(yahooSymbols: string[]): Promise<Record<string, { pric
 
 const SPOT_METALS: Record<string, string> = { "XAU/USD": "XAU", "XAG/USD": "XAG" }
 const spotCache = new Map<string, { price: number; ts: number }>()
+// futures / spot ratio, learned whenever both prices are available.
+const basisCache = new Map<string, number>()
+const DEFAULT_FUTURES_PREMIUM = 1.0075
 
 async function fetchSpotMetal(code: string): Promise<number | null> {
   const hit = spotCache.get(code)
@@ -168,9 +171,20 @@ export async function GET(request: Request) {
     unique
       .filter((d) => SPOT_METALS[d])
       .map(async (display) => {
-        const spot = await fetchSpotMetal(SPOT_METALS[display])
+        const code = SPOT_METALS[display]
+        const futures = quotes[display]?.price
+        const spot = await fetchSpotMetal(code)
         if (spot != null) {
+          // Remember the futures premium so a later spot outage still yields spot.
+          if (typeof futures === "number" && futures > 0) basisCache.set(code, futures / spot)
           quotes[display] = { price: spot, changePct: quotes[display]?.changePct ?? 0 }
+        } else if (typeof futures === "number" && futures > 0) {
+          // Never show raw COMEX futures as spot: strip the last known premium.
+          const ratio = basisCache.get(code) ?? DEFAULT_FUTURES_PREMIUM
+          quotes[display] = {
+            price: Number((futures / ratio).toFixed(2)),
+            changePct: quotes[display]?.changePct ?? 0,
+          }
         }
       }),
   )
