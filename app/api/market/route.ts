@@ -93,6 +93,29 @@ async function fetchBatch(yahooSymbols: string[]): Promise<Record<string, { pric
   return Object.assign({}, ...results)
 }
 
+const SPOT_METALS: Record<string, string> = { "XAU/USD": "XAU", "XAG/USD": "XAG" }
+const spotCache = new Map<string, { price: number; ts: number }>()
+
+async function fetchSpotMetal(code: string): Promise<number | null> {
+  const hit = spotCache.get(code)
+  if (hit && Date.now() - hit.ts < CACHE_TTL_MS) return hit.price
+  try {
+    const res = await fetch(`https://api.gold-api.com/price/${code}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    })
+    if (!res.ok) return hit?.price ?? null
+    const json = (await res.json()) as { price?: number }
+    if (typeof json.price !== "number" || !(json.price > 0)) return hit?.price ?? null
+    const price = Number(json.price.toFixed(2))
+    spotCache.set(code, { price, ts: Date.now() })
+    return price
+  } catch {
+    return hit?.price ?? null
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const requested = (searchParams.get("symbols") ?? "")
@@ -137,6 +160,20 @@ export async function GET(request: Request) {
       }
     }
   }
+
+  // Yahoo only offers COMEX gold FUTURES (GC=F), which trade at a premium to
+  // spot. Override the spot metals with a real spot price; keep the futures
+  // daily % change (same intraday move) and fall back to futures on failure.
+  await Promise.all(
+    unique
+      .filter((d) => SPOT_METALS[d])
+      .map(async (display) => {
+        const spot = await fetchSpotMetal(SPOT_METALS[display])
+        if (spot != null) {
+          quotes[display] = { price: spot, changePct: quotes[display]?.changePct ?? 0 }
+        }
+      }),
+  )
 
   return NextResponse.json(
     { quotes, updatedAt: new Date().toISOString() },
