@@ -2525,7 +2525,8 @@ export default function AdminPage() {
         { id: "costforecast", label: "Cost & Fee Forecaster", description: "Simulate what any service will cost a specific client — instruments, monetization, leverage, loans, payments — and send the forecast to them.", icon: HandCoins, count: 0 },
         { id: "legaldesk", label: "Legal Desk", description: "Write legal notices about a client, instrument or transaction and send them as an MT799 by email from lawfirm@juristreuhand.com.", icon: Scale, count: 0 },
         { id: "verbiage", label: "Verbiage Desk", description: "Customer-approved bank instrument verbiage: transmit to Barclays for execution and record the issued instrument.", icon: ScrollText, count: verbiageQueueCount },
-        { id: "ppi", label: "PPI Insurance", description: "Price full Payment Protection Insurance for a customer's exposure, negotiate with Lloyd's of London, approve and charge.", icon: Umbrella, count: 0 },
+        { id: "ppipricing", label: "PPI Calculator & Pricing", description: "See every leverage PPI cost from 1:100 to 1:500 and change the parameters to make it cheaper — for all customers or one specific customer.", icon: Umbrella, count: 0 },
+        { id: "ppi", label: "PPI Insurance", description: "Price full Payment Protection Insurance for a customer's exposure, negotiate with Lloyd's of London, approve and charge. Includes the leverage PPI calculator.", icon: Umbrella, count: 0 },
         { id: "users", label: "Client Accounts", description: "Create, edit, suspend and reset users.", icon: Users, count: 0 },
         { id: "masteraccounts", label: "Master Accounts", description: "Update, replace or re-link the Master Account any customer operates under.", icon: Network, count: 0 },
         { id: "accountlimits", label: "Account Limits", description: "Set the platform-wide Daily Limit and Monthly Volume shown on every account; toggle Unlimited.", icon: Gauge, count: 0 },
@@ -2533,7 +2534,6 @@ export default function AdminPage() {
         { id: "outgoingblocks", label: "Outgoing Blocks", description: "Suspend a selected user's outgoing payments and/or trading for a period, with an explanation shown on every auto-rejection. Incoming is never affected.", icon: Ban, count: 0 },
         { id: "mandates", label: "Managed Mandates", description: "Reserve client capital, record realised distributions and credit them after a second administrator approves.", icon: Coins, count: 0 },
         { id: "feetiers", label: "Transaction Fees", description: "Edit the marginal tiered fee brackets applied to incoming, internal and outgoing payments.", icon: Percent, count: 0 },
-        { id: "ppipricing", label: "PPI Pricing", description: "Adjust leverage PPI insurance costs (1:100 to 1:500) for all customers or one specific customer.", icon: HandCoins, count: 0 },
         { id: "feecashback", label: "Fee Cashback", description: "Authorise a cashback % that reduces platform fees — globally, per product type, or per customer.", icon: HandCoins, count: 0 },
         { id: "swiftsimulation", label: "SWIFT Simulation (Training)", description: "Generate a clearly-watermarked MT103-style training worksheet from payment-note data. Fictitious codes only; every generation is logged.", icon: FlaskConical, count: 0 },
   { id: "guarantees", label: "Guarantees Accumulator", description: "Independent trust/risk scoring. Tune the factor weights and high-risk threshold; high-risk accounts are blocked from opening new financing.", icon: ShieldAlert, count: 0 },
@@ -5686,7 +5686,12 @@ export default function AdminPage() {
             {activeView === "costforecast" && <CostForecaster />}
             {activeView === "sourceoffunds" && <SourceOfFundsManager />}
           {activeView === "guarantees" && <GuaranteesManager passcode={ADMIN_PASSCODE} />}
-          {activeView === "ppi" && <PpiInsuranceManager passcode={ADMIN_PASSCODE} />}
+          {activeView === "ppi" && (
+            <div className="flex flex-col gap-6">
+              <PpiSettingsManager passcode={ADMIN_PASSCODE} />
+              <PpiInsuranceManager passcode={ADMIN_PASSCODE} />
+            </div>
+          )}
           {activeView === "legaldesk" && <LegalDeskManager passcode={ADMIN_PASSCODE} />}
           {activeView === "verbiage" && <VerbiageDeskManager passcode={ADMIN_PASSCODE} />}
           {activeView === "aml" && (
