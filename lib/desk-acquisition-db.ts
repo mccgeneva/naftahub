@@ -1,6 +1,7 @@
 import "server-only"
 import { query } from "@/lib/db"
-import { readLedgerEntries, availableByCurrency } from "@/lib/ledger-db"
+import { readLedgerEntries, availableByCurrency, upsertLedgerEntry } from "@/lib/ledger-db"
+import { insertApproval, decideApproval } from "@/lib/approvals-db"
 import { convertCurrency } from "@/lib/fx"
 import type {
   AcqClientView,
@@ -220,6 +221,110 @@ export async function listAcquisitionEvents(requestIds: string[]): Promise<AcqEv
     detail: (r.detail as Record<string, unknown> | null) ?? null,
     createdAt: new Date(r.created_at as string).toISOString(),
   }))
+}
+
+function instrumentTypeCode(type: string | null): { code: string; full: string } {
+  const t = (type ?? "").toLowerCase()
+  if (t.includes("medium term") || t.includes("mtn")) return { code: "MTN", full: "Medium Term Note" }
+  if (t.includes("euro") && t.includes("bond")) return { code: "EUROBOND", full: "Eurobond" }
+  if (t.includes("bond")) return { code: "BOND", full: type || "Bond" }
+  if (t.includes("standby") || t.includes("sblc")) return { code: "SBLC", full: "Standby Letter of Credit" }
+  if (t.includes("guarantee")) return { code: "BG", full: "Bank Guarantee" }
+  return { code: "BOND", full: type || "Security" }
+}
+
+function parseMaturity(value: string | null): string | null {
+  if (!value) return null
+  const d = new Date(value)
+  return Number.isFinite(d.getTime()) && d.getFullYear() > 2000 ? d.toISOString().slice(0, 10) : null
+}
+
+// Settles an agreed acquisition: debits the client's Master Account (price +
+// fee, deterministic ids so a retry never double-charges) and issues the
+// instrument into the client's Bank Instruments as an approved holding.
+export async function settleAcquisition(
+  row: AcqRow,
+  terms: AcqTerms,
+  holderName: string,
+): Promise<{ ok: true; instrumentId: string } | { ok: false; error: string }> {
+  const cover = await canCoverTerms(row.ownerId, terms)
+  if (!cover.ok) {
+    return {
+      ok: false,
+      error: `The client's Master Account must cover ${terms.currency} ${cover.required.toLocaleString("en-US", { minimumFractionDigits: 2 })} (available ${cover.available.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`,
+    }
+  }
+
+  const now = new Date().toISOString()
+  const { code, full } = instrumentTypeCode(row.instrument.type)
+  const faceValue = row.nominal && row.nominal > 0 ? row.nominal : Number(row.instrument.faceValue ?? 0) || terms.price
+  const currency = row.instrument.currency || row.currency
+  const issuer = row.instrument.issuer || row.instrument.name || "Issuer"
+  const maturity = parseMaturity(row.instrument.maturity)
+  const expiry = maturity ?? new Date(Date.now() + 3 * 365 * 86400000).toISOString().slice(0, 10)
+  const daysRemaining = Math.max(0, Math.round((new Date(expiry).getTime() - Date.now()) / 86400000))
+  const instrumentId = `${code}-${row.id}`
+
+  await upsertLedgerEntry(row.ownerId, {
+    id: `DESK-ACQ-${row.id}`,
+    direction: "debit",
+    amount: Math.round(terms.price * 100) / 100,
+    currency: terms.currency,
+    status: "completed",
+    date: now,
+    counterparty: "MCC Treasury — Trading Desk",
+    reference: row.isin,
+    category: "Instrument Acquisition",
+    comment: `${full} ${row.isin} (${issuer}) acquired via the Trading Desk.`,
+  })
+  if (terms.fee > 0) {
+    await upsertLedgerEntry(row.ownerId, {
+      id: `DESK-ACQ-${row.id}-FEE`,
+      direction: "debit",
+      amount: Math.round(terms.fee * 100) / 100,
+      currency: terms.currency,
+      status: "completed",
+      date: new Date(Date.now() - 1000).toISOString(),
+      counterparty: "MCC Treasury — Trading Desk",
+      reference: row.isin,
+      category: "Instrument Acquisition Fee",
+      comment: `Treasury fee for the acquisition of ${row.isin}.`,
+    })
+  }
+
+  const instrument: Record<string, unknown> = {
+    id: instrumentId,
+    type: code,
+    typeFull: full,
+    issuer,
+    isin: row.isin,
+    faceValue,
+    currency,
+    rating: "AAA",
+    coupon: row.instrument.coupon ?? undefined,
+    purpose: `Acquired via the Trading Desk — pledgeable as leverage / PPP collateral`,
+    assignable: true,
+    monetizable: true,
+    blocked: false,
+    owner: holderName || undefined,
+    issuedDate: now.slice(0, 10),
+    expiryDate: expiry,
+    daysRemaining,
+    deliveryMethod: row.instrument.custodian ? `Euroclear / ${row.instrument.custodian}` : "Euroclear / Clearstream",
+    tradeType: `Trading Desk acquisition (${row.txnType.replace(/_/g, " ")})`,
+  }
+
+  const created = await insertApproval({
+    userId: row.userId,
+    kind: "instrument",
+    title: `${full} · ${issuer}`,
+    summary: `${currency} ${faceValue.toLocaleString("en-US")} ${full} ${row.isin} acquired via the Trading Desk.`,
+    amount: faceValue,
+    currency,
+    payload: { issuedByAdmin: true, instrument, deskAcquisitionId: row.id },
+  })
+  await decideApproval(created.id, "approved", "Treasury")
+  return { ok: true, instrumentId }
 }
 
 // No negative Master Account: the proposed total must be covered by the
