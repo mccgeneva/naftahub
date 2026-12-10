@@ -246,6 +246,31 @@ function Dossier({ r, onChanged }: { r: AcqDossier; onChanged: () => void }) {
                 </section>
               )}
 
+              <section className="flex flex-col gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Approve & issue</h4>
+                <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
+                  {"Charges the client's Master Account "}
+                  <span className="font-mono text-foreground">
+                    {fmt((Number(price) > 0 ? Number(price) : r.nominal ?? 0) + (Number(fee) || 0), tCcy)}
+                  </span>
+                  {" (price + fee above; price defaults to the requested nominal) and adds the instrument to their Bank Instruments."}
+                </p>
+                <Button
+                  className="h-11 bg-emerald-600 text-white hover:bg-emerald-700"
+                  disabled={!!busy || !((Number(price) > 0 ? Number(price) : r.nominal ?? 0) > 0)}
+                  onClick={() =>
+                    run(
+                      "approve",
+                      { op: "approve-issue", terms: { price: Number(price) > 0 ? price : r.nominal, fee: fee || 0, currency: tCcy, conditions } },
+                      "Approved — instrument issued to the client",
+                    )
+                  }
+                >
+                  {busy === "approve" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ShieldCheck className="size-4" aria-hidden />}
+                  Approve & issue to client
+                </Button>
+              </section>
+
               <section className="flex flex-col gap-2">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notes & status</h4>
                 <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Negotiation note / reason" rows={2} className="text-base" aria-label="Note" />

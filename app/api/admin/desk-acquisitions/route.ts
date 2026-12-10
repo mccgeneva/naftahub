@@ -3,8 +3,8 @@ import { adminActionAuthorized } from "@/lib/admin-auth"
 import { resolveAccountProfileById } from "@/lib/session-user"
 import {
   addAcquisitionEvent,
-  canCoverTerms,
   countActionableAcquisitions,
+  settleAcquisition,
   getAcquisition,
   listAcquisitionEvents,
   listAllAcquisitions,
@@ -127,6 +127,53 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true })
   }
 
+  const settle = async (terms: AcqTerms, how: string) => {
+    const p = await resolveAccountProfileById(row.userId).catch(() => null)
+    const res = await settleAcquisition(row, terms, p?.fullName || p?.company || "")
+    if (!res.ok) return bad(res.error, 409)
+    await updateAcquisition(row.id, { status: "settled", terms })
+    await addAcquisitionEvent({
+      requestId: row.id,
+      actor: "treasury",
+      kind: "status",
+      summary: `${how}: Master Account debited ${terms.currency} ${(terms.price + terms.fee).toLocaleString("en-US")} and instrument ${res.instrumentId} issued to the client's Bank Instruments`,
+      detail: null,
+    })
+    await notifyClient(
+      "Trading Desk — instrument acquired",
+      `Your ${acqTxnLabel(row.txnType)} of ${row.isin} is settled. The instrument is now in your Bank Instruments and ${terms.currency} ${(terms.price + terms.fee).toLocaleString("en-US")} was charged to your Master Account.`,
+      "success",
+    )
+    await logActivity({
+      action: `Treasury settled acquisition ${row.id} (${row.isin})`,
+      category: "Administration / Trading Desk",
+      details: { isin: row.isin, instrumentId: res.instrumentId },
+    }).catch(() => {})
+    return NextResponse.json({ ok: true })
+  }
+
+  if (op === "approve-issue") {
+    const t = (body?.terms ?? {}) as Record<string, unknown>
+    const fallback = row.nominal && row.nominal > 0 ? row.nominal : 0
+    const price = Number(t.price ?? 0) > 0 ? Number(t.price) : fallback
+    const fee = Number(t.fee ?? 0)
+    const currency = String(t.currency || row.currency).toUpperCase()
+    if (!Number.isFinite(price) || price <= 0) return bad("Enter the acquisition price to charge.")
+    if (!Number.isFinite(fee) || fee < 0) return bad("Fee cannot be negative.")
+    if (!CCY_RE.test(currency)) return bad("Invalid currency.")
+    return settle(
+      {
+        price: Math.round(price * 100) / 100,
+        fee: Math.round(fee * 100) / 100,
+        currency,
+        settlementDate: new Date().toISOString().slice(0, 10),
+        conditions: String(t.conditions ?? "").trim().slice(0, 2000),
+        proposedAt: new Date().toISOString(),
+      },
+      "Approved & issued by Treasury",
+    )
+  }
+
   if (op === "status") {
     const next = String(body?.status ?? "") as AcqStatus
     if (!TREASURY_STATUSES.has(next)) return bad("Invalid status.")
@@ -135,8 +182,7 @@ export async function POST(req: Request) {
     }
     if (next === "settled") {
       if (row.status !== "client_accepted" || !row.terms) return bad("Only client-accepted terms can be settled.", 409)
-      const cover = await canCoverTerms(row.ownerId, row.terms)
-      if (!cover.ok) return bad("The client's Master Account no longer covers the agreed amount — settlement would make it negative.", 409)
+      return settle(row.terms, "Settled on client-accepted terms")
     }
     const reason = String(body?.note ?? "").trim().slice(0, 1000)
     await updateAcquisition(row.id, { status: next })
