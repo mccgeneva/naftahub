@@ -13,6 +13,7 @@ export const DESK_PANELS = [
   { id: "instruments", label: "Instruments", key: "F10", desc: "Bank instruments & ISIN check" },
   { id: "headlines", label: "Headlines", key: "F11", desc: "Search news by keyword" },
   { id: "functions", label: "Functions", key: "F12", desc: "Handbook functions: DES, WEI, GLCO, ECO…" },
+  { id: "acquire", label: "Acquire", key: "F13", desc: "Confidential ISIN acquisition via MCC Treasury" },
 ] as const
 
 export type DeskPanelId = (typeof DESK_PANELS)[number]["id"]

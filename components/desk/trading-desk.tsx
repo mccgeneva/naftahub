@@ -33,6 +33,7 @@ import {
 import { BankInstrumentsPanel, CompanySearchPanel, HeadlinesPanel } from "@/components/desk/desk-lookup-panels"
 import { FunctionPanel } from "@/components/desk/desk-function-panel"
 import { InstrumentInspector } from "@/components/desk/instrument-inspector"
+import { AcquisitionPanel } from "@/components/desk/desk-acquisition-panel"
 import { ISIN_PATTERN } from "@/lib/instrument-inspection"
 import { parseDeskCommand, type DeskFn, type DeskFnView } from "@/lib/desk-functions"
 import { cn } from "@/lib/utils"
@@ -259,6 +260,8 @@ export function TradingDesk() {
         return <TicketPanel symbol={layout.symbol} quotes={quotes} log={log} />
       case "blotter":
         return <BlotterPanel book={book} onSelect={loadSecurity} />
+      case "acquire":
+        return <AcquisitionPanel log={log} initialIsin={ISIN_PATTERN.test(layout.symbol) ? layout.symbol : undefined} />
       case "risk":
         return <RiskPanel book={book} />
       case "alerts":
