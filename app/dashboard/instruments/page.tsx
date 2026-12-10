@@ -445,6 +445,21 @@ export default function InstrumentsPage() {
 
   const logActivity = useActivityLog()
   const router = useRouter()
+
+  // Deep links (e.g. from the Trading Desk): ?tab=marketplace&acquire=<ISIN>
+  const [pageTab, setPageTab] = useState("portfolio")
+  const [focusIsin, setFocusIsin] = useState<string | null>(null)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const tab = params.get("tab")
+    const acquire = params.get("acquire")
+    if (acquire) {
+      setFocusIsin(acquire)
+      setPageTab("marketplace")
+    } else if (tab && ["portfolio", "marketplace", "isin-tools", "edgar"].includes(tab)) {
+      setPageTab(tab)
+    }
+  }, [])
   const { show } = usePdfViewer()
   const { holderName, holderCompany, holderAddress, holderRepresentative } = useHolderIdentity()
 
@@ -1771,7 +1786,7 @@ export default function InstrumentsPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="portfolio" className="space-y-6">
+      <Tabs value={pageTab} onValueChange={setPageTab} className="space-y-6">
         <TabsList>
           <TabsTrigger value="portfolio">My Portfolio</TabsTrigger>
           <TabsTrigger value="marketplace">Marketplace</TabsTrigger>
@@ -2624,7 +2639,7 @@ export default function InstrumentsPage() {
         </TabsContent>
 
         <TabsContent value="marketplace">
-          <InstrumentMarketplace />
+          <InstrumentMarketplace focusIsin={focusIsin} />
         </TabsContent>
 
         <TabsContent value="isin-tools" className="space-y-4">

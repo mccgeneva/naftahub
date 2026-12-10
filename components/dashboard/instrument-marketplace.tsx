@@ -136,7 +136,7 @@ function purposeForType(code: string): string {
 type GroupBy = "none" | "bank" | "type"
 type SortBy = "face-asc" | "face-desc" | "recent" | "verified"
 
-export function InstrumentMarketplace() {
+export function InstrumentMarketplace({ focusIsin }: { focusIsin?: string | null } = {}) {
   const { addInstrument, instruments } = useInstrumentRequests()
   const { totalIn } = useLedger()
   const logActivity = useActivityLog()
@@ -287,6 +287,30 @@ export function InstrumentMarketplace() {
     setAction(initial)
     setVerify(null)
   }
+
+  // Deep link from the Trading Desk (?acquire=<ISIN>): open the acquire
+  // dialog for that listing once the catalogue has loaded.
+  const [focusHandled, setFocusHandled] = useState(false)
+  useEffect(() => {
+    if (!focusIsin || focusHandled || loading) return
+    setFocusHandled(true)
+    const wanted = focusIsin.trim().toUpperCase()
+    const match = catalogue.find((i) => (i.isin || "").trim().toUpperCase() === wanted)
+    if (match && !heldIsins.has(wanted)) {
+      openAcquire(match, "reserve")
+    } else {
+      setFilter(focusIsin)
+      toast.info(
+        heldIsins.has(wanted) ? "You already hold this instrument" : "Instrument not listed on the marketplace",
+        {
+          description: heldIsins.has(wanted)
+            ? `ISIN ${wanted} is already in your portfolio.`
+            : `ISIN ${wanted} isn't currently offered on the platform marketplace.`,
+        },
+      )
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusIsin, focusHandled, loading, catalogue, heldIsins])
 
   const verifyIsin = async () => {
     if (!target) return
