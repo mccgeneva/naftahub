@@ -351,7 +351,7 @@ export function BankInstrumentsPanel({ log, onInspect }: { log: DeskLog; onInspe
                       </button>
                     )}
                     <Link
-                      href="/dashboard/instruments"
+                      href={`/dashboard/instruments?tab=marketplace&acquire=${encodeURIComponent(r.isin)}`}
                       onClick={() => log("Desk opened bank instrument", { isin: r.isin, type: r.type })}
                       className="ml-auto inline-flex min-h-9 items-center px-1 font-semibold text-primary"
                     >

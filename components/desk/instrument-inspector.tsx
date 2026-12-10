@@ -208,7 +208,9 @@ export function InstrumentInspector({
           </Button>
           {ins?.platform?.available && (
             <Button asChild variant="outline" className="min-h-11 flex-1 rounded-sm">
-              <Link href="/dashboard/instruments">Acquire on platform</Link>
+              <Link href={`/dashboard/instruments?tab=marketplace&acquire=${encodeURIComponent(ins.isin)}`}>
+                Acquire on platform
+              </Link>
             </Button>
           )}
           {primary?.ticker && !ins?.platform && (
