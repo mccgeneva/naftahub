@@ -138,6 +138,7 @@ import { OutgoingBlocksManager } from "@/components/admin/outgoing-blocks-manage
 import { FeeTierManager } from "@/components/admin/fee-tier-manager"
 import { ManagedMandateManager } from "@/components/admin/managed-mandate-manager"
 import { FeeCashbackManager } from "@/components/admin/fee-cashback-manager"
+import { DeskAcquisitionManager } from "@/components/admin/desk-acquisition-manager"
 import { PpiSettingsManager } from "@/components/admin/ppi-settings-manager"
 import { SwiftSimulationTool } from "@/components/admin/swift-simulation-tool"
 import { CostForecaster } from "@/components/admin/cost-forecaster"
@@ -733,6 +734,7 @@ export default function AdminPage() {
   // blocked/charged), so it left `pending` and needs its own signal — otherwise
   // the admin gets the bell but the panel shows "all caught up".
   const [instrumentUpgradeRequests, setInstrumentUpgradeRequests] = useState(0)
+  const [deskAcqCount, setDeskAcqCount] = useState(0)
   const [skrExpertiseRequests, setSkrExpertiseRequests] = useState(0)
   const [skrPendingRequests, setSkrPendingRequests] = useState(0)
   // Cross-client leverage lines a client asked to switch off (unwind). The
@@ -780,6 +782,16 @@ export default function AdminPage() {
         if (!cancelled) setInstrumentUpgradeRequests(upgradeReq)
       } catch {
         // Non-fatal: the Bank Instruments tile just omits the upgrade-request signal.
+      }
+      try {
+        const r = await fetch("/api/admin/desk-acquisitions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ pin: ADMIN_PASSCODE, op: "count" }),
+        }).then((x) => x.json())
+        if (!cancelled && r?.ok) setDeskAcqCount(Number(r.count) || 0)
+      } catch {
+        // Non-fatal: the Trading Desk tile just omits its signal.
       }
       try {
         const so = await adminListLeverageSwitchOff(ADMIN_PASSCODE)
@@ -2447,6 +2459,7 @@ export default function AdminPage() {
     { id: "section-payments", view: "approvals", kind: "payment", label: "Outgoing Payments", count: (dbPending.payment ?? 0) + paymentsAwaitingDelivery, icon: ArrowUpRight },
     { id: "section-instruments", view: "approvals", kind: "instrument", label: "Bank Instruments", count: dbPending.instrument ?? 0, icon: FileText },
     { id: "section-instrument-upgrade", view: "instruments", label: "Instrument Upgrade Requests", count: instrumentUpgradeRequests, icon: Sparkles },
+    { id: "section-deskacq", view: "deskacq", label: "Trading Desk Requests", count: deskAcqCount, icon: Lock },
     { id: "section-instrument-exit", view: "instrumentexit", label: "Instrument Exit Requests", count: instrumentExitRequests, icon: DoorOpen },
     { id: "section-verbiage", view: "verbiage", label: "Verbiage Force Approvals", count: verbiageQueueCount, icon: ScrollText },
     { id: "section-ppp", view: "approvals", kind: "ppp", label: "Yield / PPP", count: (dbPending.ppp ?? 0) + yieldTerminationRequests, icon: TrendingUp },
@@ -2534,6 +2547,7 @@ export default function AdminPage() {
         { id: "outgoingblocks", label: "Outgoing Blocks", description: "Suspend a selected user's outgoing payments and/or trading for a period, with an explanation shown on every auto-rejection. Incoming is never affected.", icon: Ban, count: 0 },
         { id: "mandates", label: "Managed Mandates", description: "Reserve client capital, record realised distributions and credit them after a second administrator approves.", icon: Coins, count: 0 },
         { id: "feetiers", label: "Transaction Fees", description: "Edit the marginal tiered fee brackets applied to incoming, internal and outgoing payments.", icon: Percent, count: 0 },
+        { id: "deskacq", label: "Trading Desk Requests", description: "Confidential ISIN acquisition & Treasury negotiation dossiers from the Trading Desk.", icon: Lock, count: deskAcqCount },
         { id: "feecashback", label: "Fee Cashback", description: "Authorise a cashback % that reduces platform fees — globally, per product type, or per customer.", icon: HandCoins, count: 0 },
         { id: "swiftsimulation", label: "SWIFT Simulation (Training)", description: "Generate a clearly-watermarked MT103-style training worksheet from payment-note data. Fictitious codes only; every generation is logged.", icon: FlaskConical, count: 0 },
   { id: "guarantees", label: "Guarantees Accumulator", description: "Independent trust/risk scoring. Tune the factor weights and high-risk threshold; high-risk accounts are blocked from opening new financing.", icon: ShieldAlert, count: 0 },
@@ -5681,6 +5695,7 @@ export default function AdminPage() {
             {activeView === "feetiers" && <FeeTierManager passcode={ADMIN_PASSCODE} />}
             {activeView === "mandates" && <ManagedMandateManager passcode={ADMIN_PASSCODE} />}
             {activeView === "feecashback" && <FeeCashbackManager passcode={ADMIN_PASSCODE} />}
+            {activeView === "deskacq" && <DeskAcquisitionManager />}
             {activeView === "ppipricing" && <PpiSettingsManager passcode={ADMIN_PASSCODE} />}
             {activeView === "swiftsimulation" && <SwiftSimulationTool />}
             {activeView === "costforecast" && <CostForecaster />}
