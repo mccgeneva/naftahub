@@ -45,7 +45,10 @@ import {
   rerunReconciliationAdmin,
   resolveReconciliationAdmin,
   ignoreReconciliationAdmin,
+  listReconciliationClientsAdmin,
+  resolveReconciliationToClientAdmin,
   type ReconciliationRecord,
+  type ReconciliationClient,
 } from "@/app/actions/reconciliation"
 import type { ReconciliationStatus } from "@/lib/reconciliation"
 import { toast } from "sonner"
@@ -115,6 +118,17 @@ export function AdminReconciliationSection() {
   const [resolveChoice, setResolveChoice] = useState<string>("")
   const [resolveNote, setResolveNote] = useState("")
   const [resolving, setResolving] = useState(false)
+  const [clients, setClients] = useState<ReconciliationClient[]>([])
+  const [clientsLoading, setClientsLoading] = useState(false)
+  const [clientQuery, setClientQuery] = useState("")
+
+  const filteredClients = useMemo(() => {
+    const q = clientQuery.trim().toLowerCase()
+    if (!q) return clients
+    return clients.filter((c) =>
+      `${c.fullName} ${c.company} ${c.email}`.toLowerCase().includes(q),
+    )
+  }, [clients, clientQuery])
 
   // Ignore dialog
   const [ignoreTarget, setIgnoreTarget] = useState<ReconciliationRecord | null>(null)
@@ -198,19 +212,38 @@ export function AdminReconciliationSection() {
     const best = record.candidates[0]
     setResolveChoice(best ? `${best.userId}::${best.requestId}` : "")
     setResolveNote("")
+    setClientQuery("")
+    if (clients.length === 0) {
+      setClientsLoading(true)
+      void listReconciliationClientsAdmin(ADMIN_PASSCODE).then((res) => {
+        setClientsLoading(false)
+        if (res.ok) setClients(res.clients)
+        else toast.error(res.error)
+      })
+    }
   }
 
   const confirmResolve = async () => {
     if (!resolveTarget || !resolveChoice) return
-    const [userId, requestId] = resolveChoice.split("::")
     setResolving(true)
-    const res = await resolveReconciliationAdmin(
-      ADMIN_PASSCODE,
-      resolveTarget.id,
-      userId,
-      requestId,
-      resolveNote,
-    )
+    let res
+    if (resolveChoice.startsWith("client::")) {
+      res = await resolveReconciliationToClientAdmin(
+        ADMIN_PASSCODE,
+        resolveTarget.id,
+        resolveChoice.slice("client::".length),
+        resolveNote,
+      )
+    } else {
+      const [userId, requestId] = resolveChoice.split("::")
+      res = await resolveReconciliationAdmin(
+        ADMIN_PASSCODE,
+        resolveTarget.id,
+        userId,
+        requestId,
+        resolveNote,
+      )
+    }
     setResolving(false)
     if (!res.ok) {
       toast.error(res.error)
@@ -433,7 +466,6 @@ export function AdminReconciliationSection() {
                         size="sm"
                         className="gap-1.5"
                         onClick={() => openResolve(record)}
-                        disabled={record.candidates.length === 0}
                       >
                         <Check className="h-4 w-4" />
                         Resolve
@@ -540,8 +572,8 @@ export function AdminReconciliationSection() {
 
       {/* Resolve dialog */}
       <Dialog open={!!resolveTarget} onOpenChange={(open) => !open && setResolveTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="flex max-h-[88dvh] flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
             <DialogTitle>Resolve payment</DialogTitle>
             <DialogDescription>
               {resolveTarget && (
@@ -553,24 +585,91 @@ export function AdminReconciliationSection() {
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+            {resolveTarget && resolveTarget.candidates.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <Label>Suggested gateway accounts</Label>
+                <div className="flex flex-col gap-2">
+                  {resolveTarget.candidates.map((c) => {
+                    const value = `${c.userId}::${c.requestId}`
+                    const selected = resolveChoice === value
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setResolveChoice(value)}
+                        aria-pressed={selected}
+                        className={`flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left ${
+                          selected ? "border-primary bg-primary/10" : "border-border bg-muted/30"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-foreground">
+                            {c.accountHolder}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            ref {c.reference} · {c.currency}
+                          </span>
+                        </span>
+                        <Badge variant="outline" className="shrink-0">
+                          {c.score}%
+                        </Badge>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
-              <Label htmlFor="resolve-account">Destination account</Label>
-              <Select value={resolveChoice} onValueChange={setResolveChoice}>
-                <SelectTrigger id="resolve-account">
-                  <SelectValue placeholder="Select an account" />
-                </SelectTrigger>
-                <SelectContent>
-                  {resolveTarget?.candidates.map((c) => (
-                    <SelectItem
-                      key={`${c.userId}-${c.requestId}`}
-                      value={`${c.userId}::${c.requestId}`}
-                    >
-                      {c.accountHolder} · {c.reference} · {c.currency} ({c.score}%)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="resolve-client-search">Credit any customer&apos;s Master Account</Label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="resolve-client-search"
+                  value={clientQuery}
+                  onChange={(e) => setClientQuery(e.target.value)}
+                  placeholder="Search name, company or email"
+                  className="pl-9 text-base"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto rounded-lg border border-border p-1.5">
+                {clientsLoading ? (
+                  <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Loading customers…
+                  </p>
+                ) : filteredClients.length === 0 ? (
+                  <p className="px-2 py-3 text-sm text-muted-foreground">No customer matches.</p>
+                ) : (
+                  filteredClients.map((c) => {
+                    const value = `client::${c.id}`
+                    const selected = resolveChoice === value
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setResolveChoice(value)}
+                        aria-pressed={selected}
+                        className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-3 py-2 text-left ${
+                          selected ? "bg-primary/10 ring-1 ring-primary" : "hover:bg-muted/50"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-foreground">
+                            {c.fullName}
+                            {c.company && (
+                              <span className="font-normal text-muted-foreground"> · {c.company}</span>
+                            )}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">{c.email}</span>
+                        </span>
+                        {selected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="resolve-note">Note (optional)</Label>
@@ -582,7 +681,7 @@ export function AdminReconciliationSection() {
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t border-border pt-4">
             <Button variant="outline" onClick={() => setResolveTarget(null)} className="bg-transparent">
               Cancel
             </Button>
