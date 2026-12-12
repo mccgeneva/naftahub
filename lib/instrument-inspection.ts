@@ -41,6 +41,13 @@ export type InstrumentInspection = {
     maturityDate: string | null
     available: boolean
   } | null
+  holding: {
+    faceValue: number
+    currency: string
+    type: string
+    issuer: string
+    status: string
+  } | null
   checkedAt: string
 }
 
