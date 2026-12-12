@@ -1763,6 +1763,128 @@ export async function resolveReconciliationAdmin(
   }
 }
 
+export type ReconciliationClient = {
+  id: string
+  fullName: string
+  company: string
+  email: string
+}
+
+/** Admin: every active customer, for picking a beneficiary on an unmatched payment. */
+export async function listReconciliationClientsAdmin(
+  passcode: string,
+): Promise<{ ok: true; clients: ReconciliationClient[] } | { ok: false; error: string }> {
+  try {
+    await requireAdmin(passcode)
+  } catch (err) {
+    return { ok: false, error: (err as Error).message }
+  }
+  try {
+    const users = await listDynamicUsers()
+    const clients = users
+      .filter((u) => u.status === "active")
+      .map((u) => ({
+        id: u.id,
+        fullName: u.profile?.fullName || u.email,
+        company: u.profile?.company || "",
+        email: u.email,
+      }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName))
+    return { ok: true, clients }
+  } catch (err) {
+    console.log("[v0] listReconciliationClientsAdmin failed:", (err as Error).message)
+    return { ok: false, error: "Could not load customers." }
+  }
+}
+
+/**
+ * Admin: credit an unmatched / needs-review payment straight to a chosen
+ * customer's Master Account (no gateway account required). Same fee, ledger,
+ * notification and audit as a gateway reconciliation.
+ */
+export async function resolveReconciliationToClientAdmin(
+  passcode: string,
+  recordId: string,
+  targetUserId: string,
+  note?: string,
+): Promise<ReconciliationResult> {
+  let admin: UserProfile
+  try {
+    admin = await requireAdmin(passcode)
+  } catch (err) {
+    return { ok: false, error: (err as Error).message }
+  }
+  try {
+    const record = await readRecord(recordId)
+    if (!record) return { ok: false, error: "Reconciliation record not found." }
+    if (record.status === "reconciled") return { ok: false, error: "This payment has already been reconciled." }
+    if (record.status === "ignored") return { ok: false, error: "This payment was ignored and cannot be credited." }
+
+    const users = await listDynamicUsers()
+    const user = users.find((u) => u.id === targetUserId && u.status === "active")
+    if (!user) return { ok: false, error: "The selected customer is not an active account." }
+
+    const holder = user.profile?.fullName || user.email
+    const masterTarget: GatewayAccount = {
+      id: `MASTER-${user.id}`,
+      userId: user.id,
+      accountHolder: holder,
+      company: user.profile?.company,
+      type: "collect" as GatewayAccount["type"],
+      currency: record.payment.currency,
+      purpose: "Master Account (manual reconciliation)",
+      preferredBankKey: "",
+      status: "active" as GatewayAccount["status"],
+      funding: [],
+    }
+
+    const ledgerEntryId = await creditMatchedAccount(masterTarget, record.payment)
+    record.status = "reconciled"
+    record.matchedUserId = user.id
+    record.matchedRequestId = masterTarget.id
+    record.matchedAccountHolder = holder
+    record.ledgerEntryId = ledgerEntryId
+    record.resolutionNote = note?.trim() || undefined
+    record.summary = `Manually credited to ${holder}'s Master Account by the administrator.`
+    record.updatedAt = new Date().toISOString()
+    await writeRecord(record)
+
+    const amountLabel = `${record.payment.currency} ${record.payment.amount.toLocaleString("en-US")}`
+    await logActivity({
+      action: `Administrator manually credited ${amountLabel} to ${holder}'s Master Account`,
+      category: "Administration",
+      user: `${admin.fullName} (${admin.company})`,
+      details: {
+        summary: `Administrator assigned unmatched incoming payment ${record.payment.id} from ${record.payment.payer} (reference ${record.payment.reference}) to ${holder} and credited the Master Account under ledger reference ${ledgerEntryId}.${note?.trim() ? ` Note: ${note.trim()}.` : ""}`,
+        referenceId: record.payment.id,
+        targetAccount: `${holder} — ${user.email}`,
+        amount: amountLabel,
+        ledgerReference: ledgerEntryId,
+        decision: "Manually reconciled",
+      },
+    })
+
+    try {
+      await insertNotification({
+        userId: user.id,
+        tone: "success",
+        title: `Payment received — ${amountLabel}`,
+        body: `You received ${amountLabel} from ${record.payment.payer.trim()}${
+          record.payment.reference?.trim() ? ` (reference ${record.payment.reference.trim()})` : ""
+        }. The funds were credited to your Master Account.`,
+        href: "/dashboard",
+      })
+    } catch (err) {
+      console.log("[v0] resolveReconciliationToClientAdmin notification failed:", (err as Error).message)
+    }
+
+    return { ok: true, records: await readAllRecords(), lastId: record.id }
+  } catch (err) {
+    console.log("[v0] resolveReconciliationToClientAdmin failed:", (err as Error).message)
+    return { ok: false, error: "The payment could not be credited. Please try again." }
+  }
+}
+
 /** Admin: mark a payment as ignored (e.g. duplicate / not ours) without crediting. */
 export async function ignoreReconciliationAdmin(
   passcode: string,
