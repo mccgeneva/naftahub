@@ -239,6 +239,25 @@ function parseMaturity(value: string | null): string | null {
   return Number.isFinite(d.getTime()) && d.getFullYear() > 2000 ? d.toISOString().slice(0, 10) : null
 }
 
+// NAFTAhub buys bank instruments at 20% of face value and resells them on the
+// marketplace at 23% (ACQUISITION_FEE_RATES.purchase).
+export const PLATFORM_PURCHASE_RATE = 0.2
+const PLATFORM_ADMIN_EMAIL = "admin@mccgva.ch"
+
+export function platformPurchasePrice(faceValue: number): number {
+  return Math.round(faceValue * PLATFORM_PURCHASE_RATE * 100) / 100
+}
+
+async function isPlatformAdminOwner(ownerId: string): Promise<boolean> {
+  try {
+    const { getDynamicUserByEmail } = await import("@/lib/admin-users-db")
+    const admin = await getDynamicUserByEmail(PLATFORM_ADMIN_EMAIL)
+    return !!admin && admin.id === ownerId
+  } catch {
+    return false
+  }
+}
+
 // Settles an agreed acquisition: debits the client's Master Account (price +
 // fee, deterministic ids so a retry never double-charges) and issues the
 // instrument into the client's Bank Instruments as an approved holding.
@@ -247,6 +266,10 @@ export async function settleAcquisition(
   terms: AcqTerms,
   holderName: string,
 ): Promise<{ ok: true; instrumentId: string } | { ok: false; error: string }> {
+  const faceForPrice = row.nominal && row.nominal > 0 ? row.nominal : Number(row.instrument.faceValue ?? 0)
+  if (faceForPrice > 0 && (await isPlatformAdminOwner(row.ownerId))) {
+    terms = { ...terms, price: platformPurchasePrice(faceForPrice) }
+  }
   const cover = await canCoverTerms(row.ownerId, terms)
   if (!cover.ok) {
     return {

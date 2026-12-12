@@ -251,13 +251,13 @@ function Dossier({ r, onChanged }: { r: AcqDossier; onChanged: () => void }) {
                 <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
                   {"Charges the client's Master Account "}
                   <span className="font-mono text-foreground">
-                    {fmt((Number(price) > 0 ? Number(price) : r.nominal ?? 0) + (Number(fee) || 0), tCcy)}
+                    {fmt((Number(price) > 0 ? Number(price) : (r.nominal ?? 0) * 0.2) + (Number(fee) || 0), tCcy)}
                   </span>
-                  {" (price + fee above; price defaults to the requested nominal) and adds the instrument to their Bank Instruments."}
+                  {" (price + fee above; price defaults to 20% of face value, and platform-account purchases are always charged at 20%) and adds the instrument to their Bank Instruments."}
                 </p>
                 <Button
                   className="h-11 bg-emerald-600 text-white hover:bg-emerald-700"
-                  disabled={!!busy || !((Number(price) > 0 ? Number(price) : r.nominal ?? 0) > 0)}
+                  disabled={!!busy || !((Number(price) > 0 ? Number(price) : (r.nominal ?? 0) * 0.2) > 0)}
                   onClick={() =>
                     run(
                       "approve",

@@ -5,6 +5,7 @@ import {
   addAcquisitionEvent,
   countActionableAcquisitions,
   settleAcquisition,
+  platformPurchasePrice,
   getAcquisition,
   listAcquisitionEvents,
   listAllAcquisitions,
@@ -154,7 +155,7 @@ export async function POST(req: Request) {
 
   if (op === "approve-issue") {
     const t = (body?.terms ?? {}) as Record<string, unknown>
-    const fallback = row.nominal && row.nominal > 0 ? row.nominal : 0
+    const fallback = row.nominal && row.nominal > 0 ? platformPurchasePrice(row.nominal) : 0
     const price = Number(t.price ?? 0) > 0 ? Number(t.price) : fallback
     const fee = Number(t.fee ?? 0)
     const currency = String(t.currency || row.currency).toUpperCase()
