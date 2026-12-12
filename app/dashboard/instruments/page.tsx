@@ -2176,6 +2176,18 @@ export default function InstrumentsPage() {
                                 Request upgrade
                               </DropdownMenuItem>
                             )}
+                            {!isMccHeldInstrument(instrument) &&
+                              instrument.status === "active" &&
+                              !!instrument.isin &&
+                              !instrument.exitRequest && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem onClick={() => setReturnTarget(instrument)}>
+                                    <Undo2 className="mr-2 h-4 w-4" />
+                                    Return to marketplace
+                                  </DropdownMenuItem>
+                                </>
+                              )}
                             {isMccHeldInstrument(instrument) && instrument.status === "active" ? (
                               <>
                                 <DropdownMenuSeparator />

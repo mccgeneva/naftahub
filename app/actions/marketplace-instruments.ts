@@ -5,6 +5,8 @@ import { adminActionAuthorized, adminAuthorizationFailureReason } from "@/lib/ad
 import { type UserProfile } from "@/lib/users"
 import { resolveCurrentSession } from "@/lib/session-user"
 import { logActivity } from "@/app/actions/log-activity"
+import { getApprovalById } from "@/lib/approvals-db"
+import { deleteMyInstrument } from "@/app/actions/approvals"
 import { isValidIsin, isValidCusip } from "@/lib/instrument-identifiers"
 import { mapIsinServer } from "@/lib/openfigi-server"
 import { resolveIsinEntity } from "@/lib/gleif-server"
@@ -915,5 +917,104 @@ export async function updateInstrument(
   } catch (err) {
     console.log("[v0] updateInstrument failed:", (err as Error).message)
     return { ok: false, error: "The instrument could not be updated. Please try again." }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Client: return a held instrument to the shared marketplace.
+//
+// Retires the holding through the guarded owner-scoped delete (engagement
+// check + 0.035% settlement fee), THEN lists it in the catalogue so every
+// customer can acquire it. An ISIN already in the catalogue is simply
+// re-released; otherwise a new row is created from the holding's own record.
+// ---------------------------------------------------------------------------
+export async function returnMyInstrumentToMarketplace(
+  approvalId: string,
+): Promise<{ ok: boolean; error?: string; listed?: boolean; feeCharged?: number; feeCurrency?: string }> {
+  const session = await resolveCurrentSession()
+  if (!session) return { ok: false, error: "Your session has expired. Please sign in again." }
+  const existing = await getApprovalById(approvalId)
+  if (!existing || existing.userId !== session.id || existing.kind !== "instrument") {
+    return { ok: false, error: "This instrument could not be found." }
+  }
+  if (existing.status !== "approved") {
+    return { ok: false, error: "Only an active instrument can be returned to the marketplace." }
+  }
+
+  const p = (existing.payload ?? {}) as {
+    instrument?: Record<string, unknown>
+    record?: Record<string, unknown>
+    issuedByAdmin?: boolean
+  }
+  const base = ((p.issuedByAdmin ? p.instrument : p.record ?? p.instrument) ?? {}) as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+  const isin = str(base.isin).toUpperCase()
+  if (!isValidIsin(isin)) {
+    return { ok: false, error: "This instrument has no valid ISIN, so it can't be listed on the marketplace." }
+  }
+
+  const removed = await deleteMyInstrument(approvalId)
+  if (!removed.ok) return { ok: false, error: removed.error ?? "The instrument could not be returned." }
+
+  try {
+    await ensureTable()
+    const updated = await query(
+      `UPDATE marketplace_instruments SET available = true, updated_at = now() WHERE upper(isin) = upper($1)`,
+      [isin],
+    )
+    if ((updated.rowCount ?? 0) === 0) {
+      const faceValue = Math.round(Number(base.faceValue ?? existing.amount ?? 0))
+      const issueDate = str(base.issueDate) || null
+      const maturityDate = str(base.expiryDate) || str(base.maturityDate) || null
+      let tenorMonths = 12
+      if (issueDate && maturityDate) {
+        const months = Math.round((Date.parse(maturityDate) - Date.parse(issueDate)) / (30.44 * 86_400_000))
+        if (Number.isFinite(months) && months > 0) tenorMonths = months
+      }
+      const cc = normalizeCommonCode(str(base.commonCode))
+      const cusip = str(base.cusip).toUpperCase()
+      const id = `MKT-RET-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+      await query(
+        `INSERT INTO marketplace_instruments (
+           id, isin, cusip, common_code, bank_name, bank_bic, bank_country, type, type_full,
+           face_value, currency, tenor_months, rating, assignable, monetizable, available,
+           verified_source, issue_date, maturity_date, delivery_method, governing_law, notes,
+           created_by, created_at, updated_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true,'euroclear',$16,$17,$18,$19,$20,$21,now(),now())`,
+        [
+          id,
+          isin,
+          cusip && isValidCusip(cusip) ? cusip : null,
+          cc.ok ? cc.value : null,
+          str(base.issuer) || "Issuing bank",
+          str(base.issuerBic),
+          str(base.issuerCountry),
+          str(base.type) || "BOND",
+          str(base.typeFull) || str(base.type) || "Bank Instrument",
+          faceValue > 0 ? faceValue : 0,
+          (str(base.currency) || "USD").toUpperCase(),
+          tenorMonths,
+          str(base.rating),
+          base.assignable !== false,
+          base.monetizable !== false,
+          issueDate,
+          maturityDate,
+          str(base.deliveryMethod) || null,
+          str(base.governingLaw) || null,
+          "Returned to the marketplace by its previous holder.",
+          session.id,
+        ],
+      )
+    }
+    await logActivity({
+      action: "Client returned an instrument to the marketplace",
+      category: "Bank Instruments",
+      user: `${session.profile.fullName} (${session.profile.company})`,
+      details: { summary: `Instrument ${isin} returned and listed for all customers.`, referenceId: approvalId },
+    })
+    return { ok: true, listed: true, feeCharged: removed.feeCharged, feeCurrency: removed.feeCurrency }
+  } catch (err) {
+    console.log("[v0] returnMyInstrumentToMarketplace listing failed:", (err as Error).message)
+    return { ok: true, listed: false, feeCharged: removed.feeCharged, feeCurrency: removed.feeCurrency }
   }
 }

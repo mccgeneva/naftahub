@@ -12,7 +12,8 @@ import {
   requestInstrumentExit,
   withdrawInstrumentExit,
 } from "@/app/actions/approvals"
-import { releaseInstrumentByIsin } from "@/app/actions/marketplace-instruments"
+import { releaseInstrumentByIsin, returnMyInstrumentToMarketplace } from "@/app/actions/marketplace-instruments"
+import { toast } from "sonner"
 import { type InstrumentUpgrade, upgradeBlocksInstrument } from "@/lib/instrument-upgrade"
 import { type InstrumentAudit, isAuditPublished } from "@/lib/instrument-audit"
 
@@ -382,22 +383,21 @@ export function InstrumentRequestsProvider({ children }: { children: React.React
 
   const returnInstrument: InstrumentRequestsContextValue["returnInstrument"] = (id) => {
     const target = instruments.find((i) => i.id === id)
-    // Release the marketplace row first so the instrument becomes available to
-    // everyone again (no-op if the ISIN was never a published marketplace row).
-    if (target?.isin) void releaseInstrumentByIsin(target.isin)
-    // Then remove it from the holder's portfolio and persist server-side. A
-    // still-pending request is cancelled; an approved/active holding is deleted
-    // via the owner-scoped delete — mirroring deleteInstrument's persistence.
     setInstruments(instruments.filter((i) => i.id !== id))
-    if (target?.approvalId) {
-      // Returning an active holding to the marketplace settles it out of the
-      // portfolio, so it carries the same 0.035% management fee as a delete.
-      const persist =
-        target.status === "pending"
-          ? cancelMyApproval(target.approvalId)
-          : deleteMyInstrument(target.approvalId)
-      void persist.then(() => void refresh())
+    if (!target?.approvalId) return
+    if (target.status === "pending") {
+      // A still-pending request is just cancelled and its held listing released.
+      if (target.isin) void releaseInstrumentByIsin(target.isin)
+      void cancelMyApproval(target.approvalId).then(() => void refresh())
+      return
     }
+    // An active holding is retired server-side (guarded delete + 0.035% fee) and
+    // then listed in the shared marketplace for every customer.
+    void returnMyInstrumentToMarketplace(target.approvalId).then((res) => {
+      if (!res.ok) toast.error(res.error ?? "The instrument could not be returned.")
+      else if (!res.listed) toast.warning("Returned, but the marketplace listing failed. The administrator can list it manually.")
+      void refresh()
+    })
   }
 
   const transferInstrument: InstrumentRequestsContextValue["transferInstrument"] = async (
