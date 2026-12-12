@@ -65,6 +65,21 @@ export function InstrumentInspector({
   )
   const ins = data?.inspection
   const primary = ins?.registry.matches[0]
+  const faceValue = ins?.holding
+    ? {
+        amount: ins.holding.faceValue,
+        currency: ins.holding.currency,
+        source: `From your Bank Instruments${ins.holding.type ? ` · ${ins.holding.type}` : ""}${
+          ins.holding.status === "pending" ? " · pending approval" : ""
+        }`,
+      }
+    : ins?.platform && ins.platform.faceValue > 0
+      ? {
+          amount: ins.platform.faceValue,
+          currency: ins.platform.currency,
+          source: `From the platform catalogue · ${ins.platform.bankName}`,
+        }
+      : null
 
   const download = () => {
     if (!ins) return
@@ -106,6 +121,26 @@ export function InstrumentInspector({
 
           {ins && (
             <>
+              <div className="border-b border-border bg-muted/40 px-4 py-4">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">Face value</p>
+                {faceValue ? (
+                  <>
+                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-primary">
+                      {fmtMoney(faceValue.amount, faceValue.currency)}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{faceValue.source}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 font-mono text-lg font-semibold text-foreground">Not published</p>
+                    <p className="mt-1 text-pretty text-xs leading-relaxed text-muted-foreground">
+                      Public registries don&apos;t publish a face value for this ISIN, and it isn&apos;t in the platform
+                      catalogue or your Bank Instruments. Ask the issuing bank to confirm the nominal amount.
+                    </p>
+                  </>
+                )}
+              </div>
+
               <div className="flex items-start gap-2 border-b border-border px-4 py-3 text-sm">
                 {ins.registry.listed ? (
                   <>

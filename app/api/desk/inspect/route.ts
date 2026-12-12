@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { resolveCurrentSession } from "@/lib/session-user"
+import { resolveCurrentSession, resolveEnvironmentMemberIds } from "@/lib/session-user"
 import { query } from "@/lib/db"
 import { mapIsinServer, type FigiRecord } from "@/lib/openfigi-server"
 import { getCountryByCode } from "@/lib/countries"
@@ -75,7 +75,11 @@ export async function GET(request: Request) {
   const prefix = isin.slice(0, 2)
   const country = getCountryByCode(prefix)
 
-  const [registry, platform] = await Promise.all([
+  const memberIds = Array.from(
+    new Set([session.id, ...(await resolveEnvironmentMemberIds(session.id).catch(() => [] as string[]))]),
+  )
+
+  const [registry, platform, held] = await Promise.all([
     mapIsinServer(isin).catch((err: Error) => ({ listed: false, matches: [] as FigiRecord[], reason: err.message })),
     query(
       `SELECT id, isin, cusip, bank_name, bank_bic, bank_country, type, type_full, face_value, currency,
@@ -86,7 +90,23 @@ export async function GET(request: Request) {
     )
       .then((r) => r.rows[0] as Record<string, unknown> | undefined)
       .catch(() => undefined),
+    query(
+      `SELECT status, amount, currency, payload
+         FROM approval_requests
+        WHERE kind = 'instrument'
+          AND status IN ('approved', 'pending')
+          AND user_id = ANY($1)
+          AND UPPER(COALESCE(payload->'instrument'->>'isin', payload->'record'->>'isin', '')) = $2
+        ORDER BY created_at DESC LIMIT 1`,
+      [memberIds, isin],
+    )
+      .then((r) => r.rows[0] as Record<string, unknown> | undefined)
+      .catch(() => undefined),
   ])
+
+  const heldPayload = (held?.payload ?? {}) as Record<string, Record<string, unknown> | undefined>
+  const heldBase = (heldPayload.instrument ?? heldPayload.record ?? {}) as Record<string, unknown>
+  const heldFace = Number(heldBase.faceValue ?? held?.amount ?? 0)
 
   const primary = registry.matches[0]
   const parsed = parseBondTicker(primary?.ticker)
@@ -134,6 +154,16 @@ export async function GET(request: Request) {
           available: Boolean(platform.available),
         }
       : null,
+    holding:
+      held && heldFace > 0
+        ? {
+            faceValue: heldFace,
+            currency: String(heldBase.currency ?? held.currency ?? "EUR"),
+            type: String(heldBase.typeFull ?? heldBase.type ?? ""),
+            issuer: String(heldBase.issuer ?? ""),
+            status: String(held.status ?? ""),
+          }
+        : null,
     checkedAt: new Date().toISOString(),
   }
 
