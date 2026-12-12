@@ -1470,6 +1470,7 @@ export async function submitIncomingPaymentAdmin(
     senderIban?: string
     senderBic?: string
     valueDate?: string
+    beneficiaryUserId?: string
   },
 ): Promise<ReconciliationResult> {
   let admin: UserProfile
@@ -1495,6 +1496,20 @@ export async function submitIncomingPaymentAdmin(
       senderIban: input.senderIban?.trim() || undefined,
       senderBic: input.senderBic?.trim().toUpperCase() || undefined,
       valueDate: input.valueDate || new Date().toISOString(),
+    }
+    const beneficiaryId = input.beneficiaryUserId?.trim()
+    if (beneficiaryId) {
+      const now = new Date().toISOString()
+      await writeRecord({
+        id: payment.id,
+        payment,
+        status: "unmatched",
+        candidates: [],
+        summary: "Recorded with an administrator-selected beneficiary.",
+        createdAt: now,
+        updatedAt: now,
+      })
+      return await resolveReconciliationToClientAdmin(passcode, payment.id, beneficiaryId)
     }
     return await matchRecordAndCredit(admin, payment)
   } catch (err) {

@@ -102,6 +102,7 @@ const emptyForm = {
   reference: "",
   senderIban: "",
   senderBic: "",
+  beneficiaryUserId: "",
 }
 
 export function AdminReconciliationSection() {
@@ -129,6 +130,24 @@ export function AdminReconciliationSection() {
       `${c.fullName} ${c.company} ${c.email}`.toLowerCase().includes(q),
     )
   }, [clients, clientQuery])
+
+  const [beneficiaryQuery, setBeneficiaryQuery] = useState("")
+  const beneficiaryMatches = useMemo(() => {
+    const q = beneficiaryQuery.trim().toLowerCase()
+    if (!q) return clients.slice(0, 8)
+    return clients
+      .filter((c) => `${c.fullName} ${c.company} ${c.email}`.toLowerCase().includes(q))
+      .slice(0, 8)
+  }, [clients, beneficiaryQuery])
+  const selectedBeneficiary = clients.find((c) => c.id === form.beneficiaryUserId)
+
+  useEffect(() => {
+    setClientsLoading(true)
+    void listReconciliationClientsAdmin(ADMIN_PASSCODE).then((res) => {
+      setClientsLoading(false)
+      if (res.ok) setClients(res.clients)
+    })
+  }, [])
 
   // Ignore dialog
   const [ignoreTarget, setIgnoreTarget] = useState<ReconciliationRecord | null>(null)
@@ -177,6 +196,7 @@ export function AdminReconciliationSection() {
       reference: form.reference,
       senderIban: form.senderIban,
       senderBic: form.senderBic,
+      beneficiaryUserId: form.beneficiaryUserId || undefined,
     })
     setSubmitting(false)
     if (!res.ok) {
@@ -185,7 +205,10 @@ export function AdminReconciliationSection() {
     }
     setRecords(res.records)
     const result = res.records.find((r) => r.id === res.lastId)
-    if (result?.status === "reconciled") {
+    setBeneficiaryQuery("")
+    if (form.beneficiaryUserId && result?.status === "reconciled") {
+      toast.success(`Credited to ${result.matchedAccountHolder}'s Master Account.`)
+    } else if (result?.status === "reconciled") {
       toast.success(`Auto-reconciled to ${result.matchedAccountHolder}.`)
     } else if (result?.status === "unmatched") {
       toast.warning("No match found — sent to review queue.")
@@ -376,6 +399,78 @@ export function AdminReconciliationSection() {
               onChange={(v) => setForm((f) => ({ ...f, senderBic: v }))}
               placeholder="Sender bank BIC"
             />
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <Label htmlFor="rcn-beneficiary">Beneficiary customer</Label>
+              {selectedBeneficiary ? (
+                <div className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-primary bg-primary/10 px-3 py-2">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-foreground">
+                      {selectedBeneficiary.fullName}
+                      {selectedBeneficiary.company && (
+                        <span className="font-normal text-muted-foreground">
+                          {" "}
+                          · {selectedBeneficiary.company}
+                        </span>
+                      )}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {selectedBeneficiary.email}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11 shrink-0"
+                    onClick={() => setForm((f) => ({ ...f, beneficiaryUserId: "" }))}
+                  >
+                    Change
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <Input
+                    id="rcn-beneficiary"
+                    placeholder="Search name, company or email"
+                    value={beneficiaryQuery}
+                    onChange={(e) => setBeneficiaryQuery(e.target.value)}
+                    className="text-base"
+                    autoComplete="off"
+                  />
+                  <div className="flex max-h-60 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
+                    {clientsLoading ? (
+                      <p className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Loading customers…
+                      </p>
+                    ) : beneficiaryMatches.length === 0 ? (
+                      <p className="px-3 py-2 text-sm text-muted-foreground">No customer found.</p>
+                    ) : (
+                      beneficiaryMatches.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, beneficiaryUserId: c.id }))}
+                          className="flex min-h-11 flex-col justify-center rounded-md px-3 py-2 text-left hover:bg-muted/50"
+                        >
+                          <span className="block truncate text-sm font-medium text-foreground">
+                            {c.fullName}
+                            {c.company && (
+                              <span className="font-normal text-muted-foreground"> · {c.company}</span>
+                            )}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">{c.email}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+              <p className="text-xs text-muted-foreground text-pretty">
+                Pick a customer to credit their Master Account directly. Leave empty to let the
+                engine match by reference.
+              </p>
+            </div>
           </div>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-muted-foreground text-pretty">
@@ -403,7 +498,7 @@ export function AdminReconciliationSection() {
                 ) : (
                   <ArrowRight className="h-4 w-4" />
                 )}
-                Match payment
+                {form.beneficiaryUserId ? "Credit customer" : "Match payment"}
               </Button>
             </div>
           </div>
