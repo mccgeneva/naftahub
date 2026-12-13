@@ -50,6 +50,10 @@ export interface InvestmentAgreementInput {
   fundingEntity: string
   roiLabel: string
   tenorLabel: string
+  /** Annual cost of capital as a FRACTION (0.075 = 7.5%), for the 5.1 illustration. */
+  annualRate?: number
+  /** Tenor in whole/partial years, for the 5.1 illustration. */
+  tenorYears?: number
   gracePeriod?: string
   /** Optional debt-facility note appended to Investment Terms. */
   facilityNote?: string
@@ -335,7 +339,7 @@ export function generateInvestmentAgreementPdf(input: InvestmentAgreementInput):
   doc.setFont("helvetica", "normal")
   doc.setFontSize(10)
   doc.setTextColor(...BRAND.slate)
-  doc.text("Project Finance — Equity Participation Model", margin, y)
+  doc.text("Project Finance | Adaptive Equity System (AES) | Revision 01", margin, y)
   y += 18
 
   // Meta box
@@ -362,360 +366,242 @@ export function generateInvestmentAgreementPdf(input: InvestmentAgreementInput):
   })
   y += metaH + 14
 
-  paragraph(`This Agreement is made on ${formatDate(issue)}, between:`, { size: 9.5 })
+  // ===== Review-draft banner (Revision 01) =====
+  doc.setFillColor(...BRAND.light)
+  doc.setDrawColor(...BRAND.gold)
+  const bannerLines = doc.splitTextToSize(
+    "REVIEW DRAFT — NOT FOR SIGNATURE OR PAYMENT UNTIL ALL OPEN ITEMS ARE RESOLVED. The proposed terms require approval by both parties and qualified counsel in the relevant jurisdictions.",
+    contentWidth - 20,
+  ) as string[]
+  const bannerH = bannerLines.length * 12 + 14
+  doc.rect(margin, y, contentWidth, bannerH, "FD")
+  doc.setFont("helvetica", "bold")
+  doc.setFontSize(8.5)
+  doc.setTextColor(...BRAND.ink)
+  bannerLines.forEach((ln, i) => doc.text(ln, margin + 10, y + 16 + i * 12))
+  y += bannerH + 14
 
-  paragraph(`1. ${input.investorName.toUpperCase()}`, { bold: true, size: 10 })
+  const facility = input.investmentAmount
+  const rate = input.annualRate ?? 0
+  const years = input.tenorYears ?? 0
+  const pct = (v: number) => `${(v * 100).toFixed(2)}%`
+
+  // ===== 1. Parties, purpose and definitions =====
+  sectionTitle("1. Parties, purpose and definitions")
   paragraph(
-    `MCC Holding S.A. (trading under the brand names MCC Capital and MCC \u00AE\u2122), incorporated in Switzerland under registration no. ${
+    `${input.investorName} (Investor or MCC), trading as MCC Capital, stated registration ${
       input.investorRegNo || "CHE-110.027.662"
-    }, with registered address at ${dash(input.investorAddress)}, and operative address at ${
+    }, stated registered office ${dash(input.investorAddress)}, and operative address ${
       input.investorOperativeAddress || "Rue du Rhône 14, 1204 Geneva, Switzerland"
-    } (hereinafter the "Investor" or "MCC").`,
-    { color: BRAND.slate, size: 9.5, indent: 12 },
+    }; and ${dash(input.clientName)} (Client), stated to be incorporated in ${dash(input.clientJurisdiction)}, ${
+      dash(input.clientAddress) !== "—"
+        ? `registered office ${input.clientAddress}`
+        : "company number and registered office to be confirmed"
+    }. Corporate identities, authority and addresses must be independently verified before execution.`,
   )
-  paragraph(`2. ${dash(input.clientName)}`, { bold: true, size: 10 })
+  const words = amountInWords(facility, ccy)
   paragraph(
-    `Registered under the laws of ${dash(input.clientJurisdiction)}, with registered address at ${dash(
-      input.clientAddress,
-    )} (hereinafter the "Client" or "Project Owner").`,
-    { color: BRAND.slate, size: 9.5, indent: 12 },
-  )
-  paragraph('The Investor and the Client are together referred to as the "Parties" and each as a "Party".', {
-    color: BRAND.slate,
-    size: 9,
-  })
-
-  // ===== Recitals =====
-  sectionTitle("Recitals")
-  paragraph(
-    "This section sets out the background and mutual understanding that lead the Parties to enter into this Agreement. It is intended to give the Client a complete and transparent picture of the relationship being created before any commitment is made.",
-    { color: BRAND.slate, size: 9 },
-  )
-  bullets([
-    "WHEREAS the Client is the owner or authorised promoter of the project described in this Agreement and requires institutional capital to develop, complete, or expand that project;",
-    "WHEREAS the Investor is a private Swiss institutional financier that deploys capital into qualifying projects through a proprietary equity-participation model known as the Adaptive Equity System (AES), and NOT through lending, debt issuance, or any credit facility;",
-    "WHEREAS the Investor has agreed to consider participation subject to independent due diligence, a formal risk assessment, and the Client's provision of an agreed equity contribution;",
-    "WHEREAS the Parties wish to record, in clear and binding terms, the full scope of the service, the obligations of each Party, the economics of the participation, and the protections afforded to both sides;",
-    "NOW, THEREFORE, in consideration of the mutual covenants set out below, the Parties agree as follows.",
-  ])
-
-  // ===== 1. Purpose, Definitions & Interpretation =====
-  sectionTitle("1. Purpose, Definitions & Interpretation")
-  paragraph(
-    "The purpose of this Agreement is to define, completely and without ambiguity, the terms on which the Investor will provide project financing to the Client through equity participation rather than through a loan. It explains what the Client is committing to, what the Client will receive in return, how the capital is calculated and deployed, and the rights and safeguards that apply to each Party from the moment of signature through to the full conclusion of the financing.",
-  )
-  const words = amountInWords(input.investmentAmount, ccy)
-  paragraph(
-    `The Client has formally requested funding for the project "${dash(input.projectName)}"${
+    `The Client seeks up to ${money(facility, ccy)}${words ? ` (${words})` : ""} for the ${dash(input.projectName)} project${
       dash(input.sector) !== "—" ? ` (${input.sector})` : ""
-    } in the amount of: ${money(input.investmentAmount, ccy)}${words ? ` (${words})` : ""} (the "Facility").`,
-    { bold: true },
+    }. The parties intend an equity participation rather than a loan to the Client. The precise legal instrument, ownership and economic rights, allocation of losses and distributions, and maturity treatment must be specified in a signed participation schedule before execution. The legal classification depends on the substance of the arrangement and applicable law.`,
   )
-  paragraph("1.1 Definitions", { bold: true })
   paragraph(
-    "To ensure the Client fully understands every term used in this Agreement, the following definitions apply throughout:",
-    { size: 9 },
+    `Facility means the maximum approved project investment; deployed capital means amounts actually paid by MCC for approved project costs; Activation means written confirmation that all conditions precedent are met and funds are available for deployment. Tenor means ${dash(
+      input.tenorLabel,
+    )} from Activation. Cost of Capital means the agreed annual remuneration, subject to the final legal participation structure.`,
   )
-  kvRows([
-    ["AES", "The Adaptive Equity System — the Investor's progressive, tranche-based equity-participation model described in clause 2."],
-    ["Facility", "The total amount of project financing requested by, and to be provided to, the Client."],
-    ["Equity Participation", "The Client's agreed contribution (in cash and/or approved assets) that aligns the Client's interest with the capital deployed."],
-    ["Cost of Capital", "The annual amount payable by the project to the Investor in consideration of the capital deployed, in place of loan interest."],
-    ["Tenor", "The maximum duration of the financing arrangement."],
-    ["Due Diligence", "The independent legal, financial, and compliance review conducted before activation."],
-    ["Activation", "The point at which, all conditions being satisfied, the Investor commits and begins deploying capital."],
-  ])
-  paragraph("1.2 Interpretation", { bold: true })
-  bullets([
-    "Headings are for convenience only and do not affect interpretation.",
-    "References to a clause are to a clause of this Agreement, and references to an amount in a currency are to that currency.",
-    "The singular includes the plural and vice versa, and words importing one gender include the others.",
-    'The words "including" and "such as" are illustrative and do not limit the words preceding them.',
-  ])
 
-  // ===== 2. Investment Structure — Adaptive Equity System (AES) =====
-  sectionTitle("2. Investment Structure — Adaptive Equity System (AES)")
-  paragraph(
-    "MCC operates under the proprietary Adaptive Equity System (AES): a progressive, tranche-based equity participation model — not a lending facility. Equity is computed progressively across financing tranches and aggregated; each tranche carries its own rate, applied only to the portion of the facility falling within that band.",
-  )
-  paragraph(
-    "In plain terms: the AES determines how much the Client must contribute alongside the Investor's capital. Rather than applying a single flat percentage to the whole Facility, the AES divides the Facility into bands and applies a decreasing rate to each successive band. This means larger projects benefit from a lower marginal equity rate on their upper portions, and the Client's total contribution is simply the sum of the contributions calculated for each band. The table below sets out the standard AES matrix, followed by the exact calculation applied to this transaction so the Client can verify every figure.",
-    { color: BRAND.slate, size: 9 },
-  )
+  // ===== 2. Adaptive Equity System (AES) =====
+  sectionTitle("2. Adaptive Equity System (AES)")
   table(
-    ["Financing tranche", "Equity rate", "Accepted instruments"],
+    ["Facility band", "Marginal contribution rate"],
     [
-      [`${ccy} 1M – 10M`, "5.00%", "Assets / BG / SBLC / MTN / Cash"],
-      [`${ccy} 10M – 25M`, "4.00%", "Assets / BG / SBLC / MTN / Cash"],
-      [`${ccy} 25M – 100M`, "3.00%", "Assets / BG / SBLC / MTN / Cash"],
-      [`${ccy} 100M – 500M`, "2.00%", "Assets / BG / SBLC / MTN / Cash"],
-      [`Above ${ccy} 500M`, "1.00%", "Assets / BG / SBLC / MTN / Cash"],
+      [`Up to ${ccy} 10m (minimum facility ${ccy} 1m)`, "5%"],
+      [`Above ${ccy} 10m to ${ccy} 25m`, "4%"],
+      [`Above ${ccy} 25m to ${ccy} 100m`, "3%"],
+      [`Above ${ccy} 100m to ${ccy} 500m`, "2%"],
+      [`Above ${ccy} 500m`, "1%"],
     ],
-    [110, 80, 300],
+    [300, 190],
   )
-  const aes = computeAesEquity(input.investmentAmount)
-  if (aes.rows.length) {
-    paragraph(
-      `Progressive computation applied to the requested facility of ${money(input.investmentAmount, ccy)}:`,
-      { size: 9 },
-    )
-    table(
-      ["Tranche", "Rate", "Amount in band", "Tranche equity"],
-      aes.rows.map((r) => [
-        `${ccy} ${r.band}`,
-        `${(r.rate * 100).toFixed(2)}%`,
-        money(r.amountInBand, ccy),
-        money(r.equity, ccy),
-      ]),
-      [130, 55, 150, 156],
-    )
-    paragraph(`AES aggregate equity requirement on the facility: ${money(aes.total, ccy)}.`, {
-      bold: true,
-      size: 9,
-    })
-  }
-  kvRows([
-    ["Equity % (agreed)", `${(input.equityPct * 100).toFixed(2)}%`],
-    ["Equity amount (agreed)", money(input.equityAmount, ccy)],
-  ])
   paragraph(
-    `Total Equity Participation Required (as agreed for this transaction): ${money(input.equityAmount, ccy)}.`,
-    { bold: true },
+    "Each rate applies only to the portion in its band. Accepted forms may include approved assets, cash, BG, SBLC or MTN, subject to independent valuation, enforceability and acceptance.",
   )
 
-  // ===== 3. Equity Contribution Terms =====
-  sectionTitle("3. Equity Contribution Terms")
-  paragraph(
-    "This clause explains how the Client provides the equity participation calculated above. The contribution is made in two complementary parts — a cash commitment and an asset-based contribution — plus a mandatory liquid cash component that activates the funding. Each part is defined below, together with what it is for and how it is treated.",
-    { color: BRAND.slate, size: 9 },
-  )
-  paragraph("3.1 Upfront Commitment", { bold: true })
-  paragraph(
-    input.upfrontPct != null
-      ? `The Client shall provide an initial down-payment equal to ${input.upfrontPct}% of the project facility (${money(
-          input.investmentAmount,
-          ccy,
-        )}) — ${money(
-          input.upfrontAmount,
-          ccy,
-        )} — payable via bank wire transfer. This payment constitutes proof of commitment, activation of the structuring process, and allocation of internal resources.`
-      : `The Client shall provide an initial cash down-payment of ${money(
-          input.upfrontAmount,
-          ccy,
-        )}, payable via bank wire transfer. This payment constitutes proof of commitment, activation of the structuring process, and allocation of internal resources.`,
-  )
-  paragraph("3.2 Remaining Equity (Asset-Based Contribution)", { bold: true })
-  paragraph(
-    input.remainingPct != null
-      ? `A further ${input.remainingPct}% of the project facility (${money(
-          input.remainingAmount,
-          ccy,
-        )}) may be covered through tangible or financial assets, including real estate, land holdings, project-owned infrastructure or equipment, and bank instruments (subject to approval).`
-      : `A further ${money(
-          input.remainingAmount,
-          ccy,
-        )} of the equity may be covered through tangible or financial assets, including real estate, land holdings, project-owned infrastructure or equipment, and bank instruments (subject to approval).`,
-  )
-  paragraph("Security condition — all such assets shall be:", { bold: true, size: 9 })
-  bullets([
-    "Formally pledged",
-    "Legally documented",
-    "Blocked in favour of MCC Holding SA",
+  const aes = computeAesEquity(facility)
+  const adjustment = input.equityAmount - aes.total
+  const hasAdjustment = Math.abs(adjustment) >= 0.01
+  paragraph("2.1 Transaction-specific calculation", { bold: true })
+  const calcRows: string[][] = aes.rows.map((r) => [
+    `${money(r.amountInBand, ccy)} x ${(r.rate * 100).toFixed(0)}%`,
+    money(r.equity, ccy),
   ])
-  paragraph("This serves as collateralization and risk alignment within the investment structure.", {
-    color: BRAND.slate,
-    size: 9,
-  })
-  paragraph("3.3 Mandatory Upfront Cash Commitment", { bold: true })
+  calcRows.push([
+    `Standard AES contribution (${facility > 0 ? pct(aes.total / facility) : "0.00%"})`,
+    money(aes.total, ccy),
+  ])
+  if (hasAdjustment) {
+    calcRows.push(["Negotiated adjustment", money(adjustment, ccy)])
+    calcRows.push([
+      `Agreed contribution (${facility > 0 ? pct(input.equityAmount / facility) : "0.00%"})`,
+      money(input.equityAmount, ccy),
+    ])
+  }
+  table(["Calculation", "Amount"], calcRows, [300, 190])
   paragraph(
-    `Within the total equity obligation, a defined liquid cash component is required prior to funding activation — serving as commitment validation, a risk-alignment signal, and the activation trigger. It is bounded at a minimum of 0.10% of the total financing facility and a maximum of 10% of the total equity obligation, with the applicable rate set by the independent due-diligence risk score (scale 0–10).${
-      input.investmentAmount > 0 && input.investmentAmount <= 1_000_000
-        ? ` As the facility is at or below ${money(1_000_000, ccy)}, a fixed cash commitment of EUR 2,860 applies, payable upon execution of this Agreement.`
+    hasAdjustment
+      ? "The negotiated contribution supersedes the standard AES calculation for this transaction only, subject to explicit written acceptance by both parties. It is not an additional fee."
+      : "The agreed contribution equals the standard AES calculation for this transaction. It is not a fee.",
+  )
+
+  // ===== 3. Equity contribution and safeguards =====
+  sectionTitle("3. Equity contribution and safeguards")
+  paragraph(
+    `3.1 The proposed contribution comprises ${money(input.upfrontAmount, ccy)} cash${
+      input.upfrontPct != null ? ` (${input.upfrontPct}% of the Facility)` : ""
+    } and ${money(input.remainingAmount, ccy)} in approved assets${
+      input.remainingPct != null ? ` (${input.remainingPct}% of the Facility)` : ""
+    }. No additional cash commitment is payable on top of the agreed ${money(
+      input.equityAmount,
+      ccy,
+    )} without a signed amendment.`,
+  )
+  paragraph(
+    `3.2 The risk-based activation component is included within the ${money(
+      input.upfrontAmount,
+      ccy,
+    )} cash contribution, not added to it. Its minimum is 0.10% of the Facility (${money(
+      facility * 0.001,
+      ccy,
+    )}) and maximum is 10% of agreed equity (${money(
+      input.equityAmount * 0.1,
+      ccy,
+    )}). The independent risk report must specify the rate and amount; the remaining cash contribution equals the cash contribution less that amount.`,
+  )
+  paragraph(
+    "3.3 Assets remain the property of the Client unless expressly transferred under a separate instrument. Any pledge or restriction requires a signed security schedule defining valuation, priority, permitted enforcement, release and applicable law. No blanket lien or undisclosed encumbrance is permitted.",
+  )
+  paragraph(
+    "3.4 No payment or pledge is due before independent verification of the parties, funding availability, final participation documents and verified banking instructions. Cash shall be held under a mutually agreed safeguarded arrangement with documented release conditions. No release to MCC before simultaneous activation and evidence of funding availability. The cash is a project contribution, not an arrangement or due diligence fee.",
+  )
+  paragraph(
+    "3.5 If activation fails or the agreement terminates before deployment, all cash contributions must be returned in full within ten business days, subject only to mandatory legal restrictions, and all pledges released promptly. No unilateral deduction or forfeiture is permitted. Any shortfall in approved asset value requires written agreement on replacement assets, cash substitution or a revised facility.",
+  )
+
+  // ===== 4. Nature of participation =====
+  sectionTitle("4. Nature of participation")
+  paragraph(
+    "The intended relationship is private project investment, not a loan to the Client. No ordinary principal repayment, loan interest or lending-style acceleration is intended. MCC may use its own financing arrangements, provided these create no undisclosed obligation for the Client. No representation of regulatory status, tax exemption or guaranteed funding is made without supporting evidence. The final instrument must specify genuine participation rights and risk allocation; if legal review determines the arrangement is debt or another regulated instrument, the parties must amend it before execution.",
+  )
+
+  // ===== 5. Investment economics =====
+  sectionTitle("5. Investment economics")
+  kvRows([
+    ["Maximum investment", money(facility, ccy)],
+    ["Annual cost of capital", rate > 0 ? pct(rate) : dash(input.roiLabel)],
+    ["Tenor", `${dash(input.tenorLabel)} from Activation`],
+    ["Deployment target", input.deploymentLabel || "5 business days after Activation"],
+    ["Early exit premium", input.earlyRedemptionLabel || "70% of residual deployed balance"],
+    ["Grace period", input.gracePeriod || "None proposed; confirm in schedule"],
+  ])
+  const annual = facility * rate
+  paragraph(
+    `5.1 Annual remuneration is calculated on actual outstanding deployed capital, using actual days / 365, and payable on each anniversary of Activation and at final settlement for any stub period.${
+      rate > 0 && years > 0
+        ? ` At a constant ${money(facility, ccy)} deployed for a full 365-day year, remuneration is ${money(
+            annual,
+            ccy,
+          )}; ${years} such years total ${money(annual * years, ccy)}.`
         : ""
-    }`,
+    } These illustrations exclude early exit and taxes. No remuneration accrues on undrawn amounts.`,
+  )
+  const exampleResidual = Math.round(facility * 0.4)
+  paragraph(
+    `5.2 Proposed early exit calculation: residual deployed balance = cumulative verified disbursements less documented capital recoveries or reductions, floored at zero. Premium = 70% x residual deployed balance. Example: ${money(
+      exampleResidual,
+      ccy,
+    )} residual balance produces ${money(
+      exampleResidual * 0.7,
+      ccy,
+    )} premium. The premium is not an automatic additional principal repayment. Any other settlement amount, treatment of accrued remuneration and partial exit mechanics must be expressly agreed in the participation schedule.`,
   )
   paragraph(
-    "All cash commitments are remitted by bank wire transfer and confirmed via MT103 SWIFT receipt within 24 hours of issuance.",
-    { color: BRAND.slate, size: 9 },
+    "5.3 At ordinary maturity, the parties shall settle accrued remuneration and unwind the participation in accordance with the signed schedule, including treatment of capital, ownership interests, distributions, losses and security release. No automatic renewal. The parties must resolve these material economic terms before execution. No undisclosed fees are payable. Each party bears taxes imposed on it by applicable law.",
   )
 
-  // ===== 4. Nature of Relationship =====
-  sectionTitle("4. Nature of Relationship")
+  // ===== 6. Fund management and controlled disbursement =====
+  sectionTitle("6. Fund management and controlled disbursement")
   paragraph(
-    "It is essential that the Client understands the legal character of this arrangement. This is an equity-participation investment, not a loan. The distinction is material: there is no principal to repay, no interest, no debt recorded against the Client, and no lender-borrower relationship. The Investor participates in the project's capital and is remunerated by the agreed annual cost of capital. Accordingly:",
-  )
-  bullets([
-    "MCC acts strictly as a private investor and provider of institutional capital.",
-    "This Agreement does not constitute a loan, credit facility, or debt instrument of any kind.",
-    "No debt instruments or lending mechanisms are involved, and no borrowing is recorded against the Client.",
-    "No insurance structures (including Payment Protection Insurance) are used or charged.",
-    "The Client is not exposed to margin calls, acceleration, or repayment demands characteristic of lending.",
-  ])
-
-  // ===== 5. Investment Terms =====
-  sectionTitle("5. Investment Terms")
-  paragraph(
-    "The following table sets out the commercial terms of the participation. Read together, they tell the Client exactly what is being provided, what it costs, how long it lasts, how quickly the capital is deployed, and what happens on an early exit. Each term is defined in clause 1.1 and explained in plain language beneath the table.",
-    { color: BRAND.slate, size: 9 },
-  )
-  kvRows([
-    ["Funding Entity", dash(input.fundingEntity)],
-    ["Investment Amount", money(input.investmentAmount, ccy)],
-    ["Cost of Capital / Annual Return", dash(input.roiLabel)],
-    ["Payment Obligation", "Payable annually to MCC"],
-    ["Financing Tenor", dash(input.tenorLabel)],
-    ["Capital Deployment", input.deploymentLabel || "Approximately 5 business days post-activation"],
-    [
-      "Early Redemption Premium",
-      input.earlyRedemptionLabel || "70% of the residual investment balance on early exit",
-    ],
-    ["Grace Period", dash(input.gracePeriod)],
-  ])
-  paragraph(
-    "The stated cost of capital is the sole cost to the project. No management fees, arrangement fees, or performance levies are imposed by MCC outside the terms of this Agreement, and the structure carries no tax liability on the financing arrangement as constituted.",
-    { color: BRAND.slate, size: 9 },
-  )
-  if (input.facilityNote) {
-    paragraph(input.facilityNote, { color: BRAND.slate, size: 9 })
-  }
-  paragraph("5.1 What each term means for the Client", { bold: true })
-  bullets([
-    "Cost of Capital / Annual Return: the only recurring charge. It replaces loan interest and is payable annually to the Investor for the duration of the tenor.",
-    "Financing Tenor: the maximum time the capital remains deployed in the project before it is concluded or renewed by agreement.",
-    "Capital Deployment: once the Agreement is activated, the Investor begins releasing capital to the project's verified counterparties, typically within the stated window.",
-    "Early Redemption Premium: if the Client chooses to exit or refinance before the tenor ends, a settlement equal to the stated premium of the residual balance applies — this is explained with a worked example below.",
-    "Grace Period: any agreed period before the first cost-of-capital payment becomes due.",
-  ])
-  paragraph("5.2 Illustrative scenarios (for understanding only)", { bold: true })
-  paragraph(
-    "The following non-binding examples show how the arrangement behaves in practice. Actual figures are governed by the terms of this Agreement.",
-    { color: BRAND.slate, size: 9 },
-  )
-  bullets([
-    "Normal course: the Client provides the agreed equity, the Facility is activated, capital is deployed to suppliers and contractors, the project pays the annual cost of capital, and at the end of the tenor the arrangement is concluded in the ordinary way.",
-    "Early exit: the Client elects to conclude the arrangement before the tenor ends. The Client settles the early redemption premium on the residual balance, the participation is unwound, and any pledged assets are released on completion.",
-    "Delay in a payment: where a grace period applies, the first payment is deferred accordingly; a missed payment is addressed cooperatively under the compliance framework rather than by lending-style acceleration, since no debt exists.",
-    "Asset shortfall: if approved assets do not fully cover the asset-based portion of the equity, the Client may complete the balance in cash, or the Parties may re-scope the Facility to match the available equity.",
-  ])
-
-  // ===== 6. Fund Management & Disbursement =====
-  sectionTitle("6. Fund Management & Controlled Disbursement")
-  paragraph(
-    "To protect both the project and the deployed capital, funds are not handed to the Client as a lump sum. Instead, the Investor operates a controlled-disbursement model in which capital is released directly against verified project costs. This safeguards the Client from misapplication risk, keeps the capital ring-fenced for the project, and satisfies the Investor's compliance obligations. In practice this means:",
-  )
-  bullets([
-    "Funds are not transferred directly to the Client.",
-    "MCC manages capital deployment internally.",
-    "Payments are executed directly toward suppliers, contractors, and project-related expenses.",
-  ])
-  paragraph("All disbursements are invoice-based, verified, and approved within MCC's compliance framework.", {
-    color: BRAND.slate,
-    size: 9,
-  })
-  paragraph(
-    "MCC administers its institutional treasury through a dedicated corporate banking relationship. All equity cash receipts and controlled disbursements are processed through regulated banking channels subject to full AML and KYC compliance:",
-    { size: 9 },
-  )
-  kvRows([
-    ["Beneficiary", input.bankingBeneficiary || "MCC Capital, Rue du Rhône 14, 1204 Geneva, Switzerland"],
-    ["Banking institution", input.bankingInstitution || "HSBC — Geneva, Switzerland"],
-    ["IBAN", input.bankingIban || "CH89 0023 0LYJ Q5P6 1QKW H"],
-    ["BIC / SWIFT", input.bankingBic || "5P61QKWH"],
-    ["Proof of payment", "MT103 SWIFT confirmation required within 24 hours of wire execution"],
-  ])
-
-  // ===== 7. Management & Control =====
-  sectionTitle("7. Management & Control")
-  paragraph(
-    "The Client remains the owner and operator of the project throughout. The Investor's role is financial, not managerial: it provides and safeguards capital, but does not take over the running of the business. The balance of responsibilities is as follows:",
-  )
-  bullets([
-    "The Client retains full operational control of the project and all day-to-day decision-making.",
-    "MCC does not interfere in daily management, staffing, commercial strategy, or operations.",
-    "MCC maintains oversight strictly for financial compliance, risk control, and capital allocation.",
-    "The Client agrees to provide reasonable reporting and access necessary for that financial oversight.",
-  ])
-
-  // ===== 8. Due Diligence & Risk Scoring =====
-  sectionTitle("8. Due Diligence & Risk Scoring")
-  paragraph(
-    `All AES-governed transactions are subject to independent external due diligence conducted by ${dash(
-      input.dueDiligenceBody,
-    )}, discharged at no cost to the Client. The scope encompasses legal-entity verification, financial statement analysis, compliance screening, counterparty credibility, and project viability review.`,
+    "MCC shall deploy capital directly to verified suppliers, contractors and other approved project beneficiaries against validated invoices and an agreed budget. No unrestricted lump-sum payment to the Client is contemplated. MCC shall provide a disbursement ledger, supporting confirmations and periodic reconciliation. Material changes to the budget require written approval.",
   )
   paragraph(
-    "The process produces a formal risk score on a scale of 0 to 10, which directly determines the applicable upfront cash commitment rate. All equity-asset verifications (tangible assets and bank instruments) are conducted as part of this mandatary process.",
-    { color: BRAND.slate, size: 9 },
+    "Banking instructions: WITHHELD PENDING INDEPENDENT VERIFICATION. Before any transfer, both parties must verify the account holder, bank, IBAN and BIC directly through independently sourced bank contacts and sign a separate banking schedule. No transfer to an unverified third-party account. Payment evidence may be a bank confirmation or equivalent authenticated record; an MT103 is not the sole acceptable evidence.",
   )
 
-  // ===== 9. AES Operational Lifecycle =====
-  sectionTitle("9. AES Operational Lifecycle (8 Stages)")
-  bullets([
-    "01 — Project Submission: the Client submits the formal project dossier for preliminary assessment.",
-    "02 — External Due Diligence: independent legal, financial, and compliance review.",
-    "03 — Risk Scoring & Approval: a formal risk score (0–10) is issued and approval confirmed in writing.",
-    "04 — AES Equity Calculation: the tiered equity matrix is applied progressively to the requested facility.",
-    "05 — Equity Structuring: the Client designates the equity composition (assets, bank instruments and/or cash).",
-    "06 — Upfront Cash Commitment: the mandatory liquid commitment is remitted (min 0.1% of facility; max 10% of equity).",
-    "07 — Funding Activation: capital is sourced via the MCC institutional credit line and deployed within approximately 5 business days.",
-    "08 — Controlled Disbursement: funds are released exclusively to verified suppliers, contractors, and project beneficiaries.",
-  ])
-
-  // ===== 10. Investor & Project Principal Protections =====
-  sectionTitle("10. Investor & Project Principal Protections")
-  bullets([
-    "Identity Confidentiality: the Client's identity is not disclosed to the lending institution; external banking is conducted under the MCC fiduciary umbrella.",
-    "Asset Non-Encumbrance: beyond the structural security expressly agreed in clause 3.2, MCC takes no ownership of and places no additional charge on the Client's equity assets, which remain under the Client's ownership and operational control throughout the lifecycle.",
-    "No Hidden Fees: the stated annual cost of capital is the sole cost to the project.",
-    "Zero Tax Liability: the structure is engineered to carry no tax liability on the financing arrangement as constituted.",
-    "Early Redemption: a Client electing to terminate or refinance prior to tenor remits 70% of the residual investment balance as an early redemption settlement.",
-    "Dispute Resolution: all disputes are subject to the exclusive jurisdiction of the courts of the Canton of Geneva, Switzerland.",
-  ])
-
-  // ===== 11. Conditions Precedent =====
-  sectionTitle("11. Conditions Precedent")
+  // ===== 7. Management and control =====
+  sectionTitle("7. Management and control")
   paragraph(
-    "Before the Investor is obliged to activate and deploy capital, the following conditions must each be satisfied. Until they are, this Agreement stands as the Parties' agreed framework but no capital is committed:",
+    "The Client retains operational management. MCC oversight is limited to agreed financial reporting, compliance, project budget and capital allocation, without undisclosed management rights. Any ownership, voting or reserved-matter rights must be set out in the participation schedule.",
   )
-  bullets([
-    "Successful completion of Due Diligence and issuance of the risk score.",
-    "Validation by MCC's external legal counsel.",
-    "Acceptance of the asset collateral structure (where an asset-based contribution applies).",
-    "Receipt of the upfront equity contribution and the mandatory cash commitment.",
-  ])
+
+  // ===== 8. Due diligence and risk scoring =====
+  sectionTitle("8. Due diligence and risk scoring")
+  paragraph(
+    `The proposed external reviewer is ${
+      input.dueDiligenceBody || "an independent reviewer to be appointed"
+    }. Its identity, independence, engagement and authority must be verified. Due diligence is at no cost to the Client and includes corporate identity, beneficial ownership, sanctions, AML, financial capacity, project feasibility, asset valuation and source of funds. The written score (0–10) and the approved scoring-to-cash mapping must be disclosed before any commitment. Both parties must cooperate with lawful verification.`,
+  )
+
+  // ===== 9. Operational lifecycle =====
+  sectionTitle("9. Operational lifecycle")
+  paragraph(
+    "1. Project submission. 2. Independent due diligence. 3. Written risk scoring and approval. 4. AES calculation and negotiated adjustment. 5. Equity and security structuring. 6. Verification of funding and safeguarded cash arrangements. 7. Written activation and simultaneous release under agreed conditions. 8. Controlled disbursement and reconciliation.",
+  )
+  paragraph(
+    "The five-business-day deployment period is a target, not an unconditional guarantee. MCC shall notify the Client promptly of delays, reasons and a revised timetable. The Client may terminate if the agreed long-stop date is missed.",
+  )
+
+  // ===== 10. Mutual protections and compliance =====
+  sectionTitle("10. Mutual protections and compliance")
+  paragraph(
+    "Both parties shall comply with applicable AML/KYC, sanctions, anti-bribery, financial services and tax requirements. Confidentiality does not prevent disclosure to banks, regulators, courts or professional advisers where lawful or required. No promise of anonymity from a regulated institution is made. Neither party may misrepresent funding availability, asset values or authority.",
+  )
+  paragraph(
+    "Security may be enforced only in accordance with the agreed security schedule and applicable law. Upon settlement or pre-activation termination, security shall be released and any remaining safeguarded contributions returned as applicable. Neither party may impose undisclosed charges.",
+  )
+
+  // ===== 11. Conditions precedent and termination =====
+  sectionTitle("11. Conditions precedent and termination")
+  paragraph(
+    "Before execution and activation as applicable, the parties must complete corporate verification and authority checks, independent due diligence and risk approval, legal and regulatory review, verified evidence of available funding, signed participation and security schedules, project budget and deployment plan, verified banking and safeguarded contribution arrangements. No funds shall be solicited or transferred while these items remain unresolved.",
+  )
+  paragraph(
+    "The parties shall agree a written activation long-stop date before execution. Either party may terminate before activation if conditions cannot be met by that date; the Client may terminate earlier if material verification fails. Clause 3.5 applies. After activation, material breach requires written notice and a reasonable cure period (proposed 15 business days), except where immediate action is required by law. Remedies and settlement are subject to the final participation schedule and applicable law.",
+  )
 
   // ===== 12. Confidentiality =====
   sectionTitle("12. Confidentiality")
   paragraph(
-    "The Parties recognise that this arrangement involves sensitive commercial and financial information on both sides. Each Party therefore agrees to maintain strict confidentiality regarding the financial structure, project details, counterparties, and investment terms, and to use such information solely for the purpose of performing this Agreement. This obligation survives termination. Any breach may result in immediate termination and any remedies available at law.",
+    "Each party shall protect confidential information and use it only for the transaction, subject to lawful disclosures, professional advice and mandatory retention requirements. Confidentiality survives termination. Personal data shall be processed in accordance with applicable law.",
   )
 
-  // ===== 13. Governing Law =====
-  sectionTitle("13. Governing Law & Jurisdiction")
+  // ===== 13. Governing law and general provisions =====
+  sectionTitle("13. Governing law and general provisions")
   paragraph(
-    `This Agreement, and any non-contractual obligations arising out of or in connection with it, shall be governed exclusively by ${dash(
-      input.governingLaw,
-    )}. The Parties submit to the exclusive jurisdiction of the courts of the Canton of Geneva, Switzerland, for the resolution of any dispute, and will endeavour in good faith to resolve any difference amicably before commencing proceedings.`,
+    `${dash(input.governingLaw)} governs this agreement and related non-contractual obligations, subject to mandatory applicable law. The courts of the Canton of Geneva have exclusive jurisdiction to the extent legally permitted. Parties shall first seek amicable resolution. Amendments require written agreement. Invalid provisions are severable where legally possible. Notices shall be sent to verified addresses designated in the execution schedule. Neither party may assign obligations without written consent, except as required by law.`,
   )
 
-  // ===== 14. Acceptance & signatures =====
-  sectionTitle("14. Acceptance")
-  paragraph("By signing below, both parties acknowledge and accept the terms of this Agreement.")
+  // ===== 14. Acceptance and execution =====
+  sectionTitle("14. Acceptance and execution")
   paragraph(
-    "TIME IS OF THE ESSENCE IN THIS INVESTMENT AGREEMENT. IN WITNESS WHEREOF, the parties have duly affixed their signatures under hand and seal as of the Execution Date first written above.",
-    { size: 9 },
+    "This revision is a proposal only. It does not amend any executed agreement or authorize a payment. A final execution copy must incorporate all approved schedules and resolve the outstanding matters below. The actual date of signature must be recorded; no backdating.",
   )
-  ensureSpace(210)
+  ensureSpace(200)
   y += 6
   const halfW = contentWidth / 2 - 10
   const blockTop = y
 
-  const drawSignBlock = (
-    x: number,
-    heading: string,
-    prefilled: Array<[string, string]>,
-    lineLabels: string[],
-  ) => {
+  const drawSignBlock = (x: number, heading: string, prefilled: Array<[string, string]>) => {
     doc.setFont("helvetica", "bold")
     doc.setFontSize(9)
     doc.setTextColor(...BRAND.ink)
@@ -728,53 +614,55 @@ export function generateInvestmentAgreementPdf(input: InvestmentAgreementInput):
       doc.text(`${label}:`, x, ly)
       doc.setFont("helvetica", "normal")
       doc.setTextColor(...BRAND.ink)
-      const vLines = doc.splitTextToSize(value || "—", halfW - 46) as string[]
-      vLines.forEach((ln, i) => doc.text(ln, x + 46, ly + i * 11))
+      const vLines = doc.splitTextToSize(value || "—", halfW - 56) as string[]
+      vLines.forEach((ln, i) => doc.text(ln, x + 56, ly + i * 11))
       ly += Math.max(14, vLines.length * 11 + 3)
     })
-    ly += 12
+    ly += 18
     doc.setFont("helvetica", "normal")
     doc.setFontSize(9)
     doc.setTextColor(...BRAND.slate)
-    lineLabels.forEach((label) => {
+    ;["Signature", "Date"].forEach((label) => {
       doc.setDrawColor(...BRAND.line)
       doc.setLineWidth(0.75)
       doc.line(x, ly, x + halfW, ly)
       doc.text(label, x, ly + 12)
-      ly += 40
+      ly += 38
     })
   }
 
-  drawSignBlock(
-    margin,
-    "FUND MANAGER (THE INVESTOR)",
-    [
-      ["Name", dash(input.investorSignatory)],
-      ["Title", dash(input.investorTitle)],
-      ["On behalf of", "MCC Holding S.A. (MCC Capital \u00A9)"],
-    ],
-    ["Signature", "Date"],
-  )
-  drawSignBlock(
-    margin + contentWidth / 2 + 10,
-    "FOR THE CLIENT",
-    [
-      ["Name", dash(input.clientContact)],
-      ["Title", dash(input.clientTitle)],
-      ["Company", dash(input.clientCompany)],
-    ],
-    ["Signature", "Date"],
-  )
-  y = blockTop + 210
-
-  // ===== Annex =====
-  sectionTitle("Annex (Recommended)")
-  bullets([
-    "Asset Declaration Form",
-    "Bank Wire Instructions",
-    "Due Diligence Checklist",
-    "Project Summary",
+  drawSignBlock(margin, "INVESTOR", [
+    ["Entity", input.investorName],
+    ["Name", dash(input.investorSignatory)],
+    ["Title", input.investorTitle ? `${input.investorTitle} (stated)` : "To confirm"],
+    ["Authority", "To verify"],
   ])
+  drawSignBlock(margin + contentWidth / 2 + 10, "CLIENT", [
+    ["Entity", dash(input.clientCompany || input.clientName)],
+    ["Name", dash(input.clientContact)],
+    ["Title", input.clientTitle ? input.clientTitle : "To confirm"],
+    ["Authority", "To verify"],
+  ])
+  y = blockTop + 200
+
+  sectionTitle("Mandatory schedules / execution checklist")
+  bullets([
+    "A. Verified corporate details and signatory authority.",
+    "B. Participation instrument: ownership, voting, profit/loss allocation, remuneration, maturity and early-exit settlement.",
+    "C. Independent funding evidence and regulatory/legal review.",
+    "D. Risk score, cash-rate mapping and negotiated AES override approval.",
+    "E. Asset declaration, valuation, pledge and release terms.",
+    "F. Independently verified bank instructions and safeguarded cash arrangement.",
+    "G. Project budget, disbursement milestones, activation long-stop date and reporting.",
+    "H. Tax review and notices.",
+  ])
+
+  sectionTitle("Revision control")
+  paragraph(
+    "Revision 01: equity participation only, with no loan or arrangement-fee reference; bank coordinates withheld pending verification; tax and confidentiality stated under applicable law; the cash activation component is included within the cash contribution; remuneration accrues on deployed capital only; residual-balance early-exit formula; ten-business-day refund on failed activation. This document performs no external verification of corporate, bank, funding or regulatory claims.",
+    { size: 9, color: BRAND.slate },
+  )
+
 
   const safeName = dash(input.clientName) === "—" ? "Client" : input.clientName.trim().replace(/[^\w.\- ]+/g, "").replace(/\s+/g, "-").slice(0, 40)
   return {

@@ -821,13 +821,6 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
         ? `${(rec.annualRate * 100).toFixed(2)}% per annum`
         : "1.80% per annum (fixed institutional cost of capital)"
     const tenorLabel = loan && rec.tenorMonths ? formatTenor(rec.tenorMonths) : "Up to 15 years"
-    const facilityNote =
-      loan && rec.facilityType
-        ? `Debt facility reference: ${FACILITY_TYPE_LABELS[rec.facilityType]} — arrangement fee ${formatMoney2(
-            rec.arrangementFee || 0,
-            currency,
-          )}, pledged collateral ${formatMoney2(rec.collateralValue || 0, currency)}.`
-        : undefined
     const label = clientLabel(req.userId)
     const clientCompany = rec.ownerCompany || (label.includes(" · ") ? label.split(" · ")[1] : "") || ""
     const clientContact = rec.ownerName || (label.includes(" · ") ? label.split(" · ")[0] : label)
@@ -862,8 +855,9 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
         fundingEntity: "MCC Holding SA",
         roiLabel,
         tenorLabel,
-        facilityNote,
-        governingLaw: "Swiss Law",
+        annualRate: loan && rec.annualRate ? rec.annualRate : 0.018,
+        tenorYears: loan && rec.tenorMonths ? rec.tenorMonths / 12 : 15,
+        governingLaw: "Swiss law",
         dueDiligenceBody: "JURIS TREUHAND AG, Zurich",
       }),
     )
