@@ -3253,7 +3253,11 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
                         type="text"
                         inputMode="decimal"
                         value={agUpfrontValue}
-                        onChange={(e) => setAgUpfrontValue(e.target.value.replace(/[^0-9.]/g, ""))}
+                        onChange={(e) => {
+                          const v = e.target.value.replace(/[^0-9.]/g, "")
+                          setAgUpfrontValue(v)
+                          if (Number.parseFloat(v) > 100) setAgUpfrontMode("amount")
+                        }}
                         placeholder="e.g. 30"
                         className="text-base md:text-sm"
                       />
@@ -3289,7 +3293,11 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
                         type="text"
                         inputMode="decimal"
                         value={agAssetValue}
-                        onChange={(e) => setAgAssetValue(e.target.value.replace(/[^0-9.]/g, ""))}
+                        onChange={(e) => {
+                          const v = e.target.value.replace(/[^0-9.]/g, "")
+                          setAgAssetValue(v)
+                          if (Number.parseFloat(v) > 100) setAgAssetMode("amount")
+                        }}
                         placeholder="e.g. 70"
                         className="text-base md:text-sm"
                       />
@@ -3328,7 +3336,9 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
                 const uu = Number.isFinite(u) ? u : 0
                 const aa = Number.isFinite(a) ? a : 0
                 // Allow 0 in either field; only block when both are 0/blank or negative.
-                return uu < 0 || aa < 0 || uu + aa <= 0
+                const pctTooHigh =
+                  (agUpfrontMode === "pct" && uu > 100) || (agAssetMode === "pct" && aa > 100)
+                return pctTooHigh || uu < 0 || aa < 0 || uu + aa <= 0
               })()}
             >
               <FileSignature className="h-4 w-4" />
