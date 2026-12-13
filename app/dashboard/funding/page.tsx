@@ -162,6 +162,7 @@ export default function ProjectFundingPage() {
   const [activeTab, setActiveTab] = useState("framework")
   const [facilityType, setFacilityType] = useState<FacilityType>("aes")
   const [collateralValue, setCollateralValue] = useState("")
+  const [tenorChoice, setTenorChoice] = useState("")
   const [projectName, setProjectName] = useState("")
   const [sector, setSector] = useState("")
   const [jurisdiction, setJurisdiction] = useState("")
@@ -344,6 +345,18 @@ export default function ProjectFundingPage() {
   const loanMaxFee = loanProduct ? loanArrangementFee(numericFacility, 0, facilityType) : 0
   const loanLtv = loanProduct ? loanActualLtv(numericFacility, numericCollateral) : 0
   const loanMonthly = loanProduct ? loanMonthlyInterest(numericFacility, facilityType) : 0
+  const tenorOptions = useMemo(() => {
+    if (!loanProduct) return [] as number[]
+    const max = loanProduct.maxTenorMonths
+    const step = max <= 24 ? 6 : 12
+    const opts: number[] = []
+    for (let m = step; m <= max; m += step) opts.push(m)
+    if (opts[opts.length - 1] !== max) opts.push(max)
+    return opts
+  }, [loanProduct])
+  const selectedTenorMonths = loanProduct
+    ? Math.min(Number(tenorChoice) || loanProduct.maxTenorMonths, loanProduct.maxTenorMonths)
+    : 0
   const activeMinFacility = loanProduct ? loanProduct.minFacility : AES_MIN_FACILITY
   const facilityLabel = FACILITY_TYPE_LABELS[facilityType]
   const equity = useMemo(() => calculateAesEquity(numericFacility), [numericFacility])
@@ -464,7 +477,7 @@ export default function ProjectFundingPage() {
             cashCommitmentMax: 0,
             annualRate: loanProduct.annualRate,
             maxLtv: loanProduct.maxLtv,
-            tenorMonths: loanProduct.maxTenorMonths,
+            tenorMonths: selectedTenorMonths,
             arrangementFeeRate: loanProduct.arrangementFeeRate,
             arrangementFee: loanArrFee,
             collateralValue: numericCollateral,
@@ -992,6 +1005,27 @@ export default function ProjectFundingPage() {
                   )}
                 </div>
 
+                {loanProduct && (
+                  <div className="space-y-2">
+                    <Label>Loan Tenor</Label>
+                    <Select value={String(selectedTenorMonths)} onValueChange={setTenorChoice}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tenorOptions.map((m) => (
+                          <SelectItem key={m} value={String(m)}>
+                            {formatTenor(m)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Choose any term up to {formatTenor(loanProduct.maxTenorMonths)}.
+                    </p>
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label htmlFor="pf-name">Project Name</Label>
                   <Input
@@ -1397,9 +1431,9 @@ export default function ProjectFundingPage() {
                         </p>
                       </div>
                       <div className="flex items-center justify-between">
-                        <p className="text-sm font-medium text-foreground">Max Tenor</p>
+                        <p className="text-sm font-medium text-foreground">Tenor</p>
                         <p className="text-sm font-medium text-foreground">
-                          {formatTenor(loanProduct.maxTenorMonths)}
+                          {formatTenor(selectedTenorMonths)}
                         </p>
                       </div>
                       <div className="flex items-center justify-between">

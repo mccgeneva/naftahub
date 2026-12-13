@@ -207,7 +207,7 @@ function loanFacilityInfo(req: ApprovalRequest): {
     label: FACILITY_TYPE_LABELS[t],
     currency: rec.currency || req.currency || "USD",
     annualRate: product.annualRate,
-    tenorMonths: product.maxTenorMonths,
+    tenorMonths: Number(rec.tenorMonths) || product.maxTenorMonths,
     collateral,
     coverage: loanCoverageRatio(facility, collateral, t),
     baseFee: loanBaseArrangementFee(facility, t),

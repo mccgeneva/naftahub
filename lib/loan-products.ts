@@ -52,7 +52,7 @@ export const LOAN_PRODUCTS: Record<Exclude<FacilityType, "aes">, LoanProduct> = 
       "Secured solely by the project and its pledged collateral — no recourse to the client's other assets on default.",
     annualRate: 0.075,
     maxLtv: 0.65,
-    maxTenorMonths: 84,
+    maxTenorMonths: 180,
     arrangementFeeRate: 0.015,
     underCollateralSurcharge: 3,
     minFacility: LOAN_MIN_FACILITY,
