@@ -357,7 +357,9 @@ export async function recordGatewayDepositForApproval(
     // conversion below.
     if (matches.length !== 1) return { matched: false }
     const account = matches[0]
-    const accountCurrency = account.currency.toUpperCase()
+    // The Master Account is multi-currency: credit in the currency actually sent
+    // (never convert into the matched account's own denomination).
+    const accountCurrency = sentCurrency
 
     // Idempotency: deterministic credit id derived from the approval. If the
     // funding event is already stamped we do NOT bail out — we still (re)post the
@@ -412,7 +414,7 @@ export async function recordGatewayDepositForApproval(
       id: ledgerEntryId,
       direction: "credit",
       amount,
-      currency: account.currency,
+      currency: accountCurrency,
       status: "completed",
       date: new Date().toISOString(),
       counterparty: sender.fullName,
@@ -472,7 +474,7 @@ export async function recordGatewayDepositForApproval(
       const event: FundingEvent = {
         id: `FND-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
         amount,
-        currency: account.currency,
+        currency: accountCurrency,
         reference,
         payer: sender.fullName,
         recordedAt: now,
@@ -497,17 +499,17 @@ export async function recordGatewayDepositForApproval(
       )
 
       await logActivity({
-        action: `Approved payment ${approval.id} auto-matched by IBAN and credited ${account.currency} ${amount.toLocaleString("en-US")} to gateway account ${account.id}${isFx ? ` (FX from ${sentCurrency})` : ""}`,
+        action: `Approved payment ${approval.id} auto-matched by IBAN and credited ${accountCurrency} ${amount.toLocaleString("en-US")} to gateway account ${account.id}${isFx ? ` (FX from ${sentCurrency})` : ""}`,
         category: "Administration",
         details: {
           summary: `Outgoing payment ${approval.id} from ${sender.fullName} was matched by beneficiary IBAN to active gateway account ${account.id} (${account.accountHolder}) and recorded as received funding, crediting the Master Account under ledger reference ${ledgerEntryId}.${fxNote}${feeNote}`,
           referenceId: approval.id,
-          amount: `${account.currency} ${amount.toLocaleString("en-US")}`,
+          amount: `${accountCurrency} ${amount.toLocaleString("en-US")}`,
           ...(isFx
             ? {
                 originalAmount: `${sentCurrency} ${sentAmount.toLocaleString("en-US")}`,
                 fxRate: fxRate.toFixed(6),
-                fxFee: `${account.currency} ${fxFee.toLocaleString("en-US")}`,
+                fxFee: `${accountCurrency} ${fxFee.toLocaleString("en-US")}`,
               }
             : {}),
           ledgerReference: ledgerEntryId,
@@ -520,7 +522,7 @@ export async function recordGatewayDepositForApproval(
       // (guarded by `!alreadyFunded`), so a self-heal re-post never re-notifies.
       // Best-effort: a notification failure must not undo the recorded credit.
       try {
-        const creditedLabel = `${account.currency} ${amount.toLocaleString("en-US")}`
+        const creditedLabel = `${accountCurrency} ${amount.toLocaleString("en-US")}`
         await insertNotification({
           userId: account.userId,
           tone: "success",
@@ -732,7 +734,8 @@ export async function recordRegisteredAccountDepositForApproval(
     // Require a single unambiguous match before moving money.
     if (matches.length !== 1) return { matched: false }
     const account = matches[0]
-    const accountCurrency = account.currency.toUpperCase()
+    // Multi-currency Master: credit in the currency actually sent (no FX).
+    const accountCurrency = sentCurrency
 
     // Crediting a registered account that settles to the SAME Master as the payer
     // would just move money from a balance to itself — skip it.
@@ -787,7 +790,7 @@ export async function recordRegisteredAccountDepositForApproval(
         ledgerEntryId,
         "credit",
         amount,
-        account.currency,
+        accountCurrency,
         "completed",
         new Date().toISOString(),
         sender.fullName,
@@ -805,25 +808,25 @@ export async function recordRegisteredAccountDepositForApproval(
         ownerId: recipientOwnerId,
         baseEntryId: ledgerEntryId,
         feeAmount: feeTotal,
-        currency: account.currency,
+        currency: accountCurrency,
         payerName: sender.fullName,
         paymentApprovalId: approval.id,
-        grossLabel: `${account.currency} ${amount.toLocaleString("en-US")}`,
+        grossLabel: `${accountCurrency} ${amount.toLocaleString("en-US")}`,
         account: account.iban,
         receivedAccount: account.iban,
       })
       await logActivity({
-        action: `Approved payment ${approval.id} auto-matched by IBAN and credited ${account.currency} ${amount.toLocaleString("en-US")} to registered account ${account.bankName}${isFx ? ` (FX from ${sentCurrency})` : ""}`,
+        action: `Approved payment ${approval.id} auto-matched by IBAN and credited ${accountCurrency} ${amount.toLocaleString("en-US")} to registered account ${account.bankName}${isFx ? ` (FX from ${sentCurrency})` : ""}`,
         category: "Administration",
         details: {
           summary: `Outgoing payment ${approval.id} from ${sender.fullName} was matched by beneficiary IBAN to ${account.bankName} (${account.iban}) and credited to the receiving owner's Master Account under ledger reference ${ledgerEntryId}.${fxNote}${feeNote}`,
           referenceId: approval.id,
-          amount: `${account.currency} ${amount.toLocaleString("en-US")}`,
+          amount: `${accountCurrency} ${amount.toLocaleString("en-US")}`,
           ...(isFx
             ? {
                 originalAmount: `${sentCurrency} ${sentAmount.toLocaleString("en-US")}`,
                 fxRate: fxRate.toFixed(6),
-                fxFee: `${account.currency} ${fxFee.toLocaleString("en-US")}`,
+                fxFee: `${accountCurrency} ${fxFee.toLocaleString("en-US")}`,
               }
             : {}),
           ledgerReference: ledgerEntryId,
@@ -835,7 +838,7 @@ export async function recordRegisteredAccountDepositForApproval(
       // their registered bank account and were credited to the Master Account.
       // Fires once per new credit (guarded by `!alreadyPosted`); best-effort.
       try {
-        const creditedLabel = `${account.currency} ${amount.toLocaleString("en-US")}`
+        const creditedLabel = `${accountCurrency} ${amount.toLocaleString("en-US")}`
         await insertNotification({
           userId: account.ownerUserId,
           tone: "success",
