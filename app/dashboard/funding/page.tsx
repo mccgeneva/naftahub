@@ -790,7 +790,7 @@ export default function ProjectFundingPage() {
             <CardHeader className="pb-2">
               <CardTitle className="text-lg font-semibold">Required Documents</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Six mandatory items. Download the MCC templates where indicated.
+                Six mandatory items. Download the MCC templates where indicated, then upload each completed document.
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -818,21 +818,59 @@ export default function ProjectFundingPage() {
                       <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                         {doc.description}
                       </p>
+                      {uploads[doc.id] && (
+                        <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-green-500">
+                          <Paperclip className="h-3 w-3 shrink-0" />
+                          <span className="min-w-0 truncate">{uploads[doc.id].fileName}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
-                  {doc.template && (
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-center">
+                    {doc.template && (
+                      <Button asChild variant="outline" size="sm" className="h-11 sm:h-9">
+                        <a href={doc.template} download>
+                          <Download className="mr-1.5 h-4 w-4" />
+                          Template
+                        </a>
+                      </Button>
+                    )}
+                    <input
+                      ref={(el) => {
+                        fileInputs.current[`list-${doc.id}`] = el
+                      }}
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
+                      onChange={(e) => {
+                        handleFileSelected(doc.id, doc.title, e.target.files?.[0])
+                        e.target.value = ""
+                      }}
+                    />
                     <Button
-                      asChild
-                      variant="outline"
+                      type="button"
                       size="sm"
-                      className="shrink-0 self-start sm:self-center"
+                      variant={uploads[doc.id] ? "outline" : "default"}
+                      className="h-11 sm:h-9"
+                      disabled={uploadingDocs[doc.id]}
+                      onClick={() => fileInputs.current[`list-${doc.id}`]?.click()}
                     >
-                      <a href={doc.template} download>
-                        <Download className="mr-1.5 h-4 w-4" />
-                        Template
-                      </a>
+                      <UploadCloud className="mr-1.5 h-4 w-4" />
+                      {uploadingDocs[doc.id] ? "Uploading…" : uploads[doc.id] ? "Replace" : "Upload"}
                     </Button>
-                  )}
+                    {uploads[doc.id] && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-11 w-11 text-muted-foreground hover:text-destructive sm:h-9 sm:w-9"
+                        onClick={() => removeUpload(doc.id)}
+                        aria-label={`Remove ${doc.title}`}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </CardContent>
