@@ -2538,8 +2538,8 @@ export default function AdminPage() {
         { id: "costforecast", label: "Cost & Fee Forecaster", description: "Simulate what any service will cost a specific client — instruments, monetization, leverage, loans, payments — and send the forecast to them.", icon: HandCoins, count: 0 },
         { id: "legaldesk", label: "Legal Desk", description: "Write legal notices about a client, instrument or transaction and send them as an MT799 by email from lawfirm@juristreuhand.com.", icon: Scale, count: 0 },
         { id: "verbiage", label: "Verbiage Desk", description: "Customer-approved bank instrument verbiage: transmit to Barclays for execution and record the issued instrument.", icon: ScrollText, count: verbiageQueueCount },
-        { id: "ppipricing", label: "PPI Calculator & Pricing", description: "See every leverage PPI cost from 1:100 to 1:500 and change the parameters to make it cheaper — for all customers or one specific customer.", icon: Umbrella, count: 0 },
-        { id: "ppi", label: "PPI Insurance", description: "Price full Payment Protection Insurance for a customer's exposure, negotiate with Lloyd's of London, approve and charge. Includes the leverage PPI calculator.", icon: Umbrella, count: 0 },
+        { id: "ppipricing", label: "Leverage PPI Pricing", description: "Leverage-line PPI only: see every cost from 1:100 to 1:500 and change the parameters for all customers or one specific customer.", icon: Umbrella, count: 0 },
+        { id: "ppi", label: "Account PPI Insurance", description: "Generic Payment Protection Insurance covering a customer's whole account against debits and defaults: price the exposure, negotiate with Lloyd's of London, approve and charge.", icon: ShieldCheck, count: 0 },
         { id: "users", label: "Client Accounts", description: "Create, edit, suspend and reset users.", icon: Users, count: 0 },
         { id: "masteraccounts", label: "Master Accounts", description: "Update, replace or re-link the Master Account any customer operates under.", icon: Network, count: 0 },
         { id: "accountlimits", label: "Account Limits", description: "Set the platform-wide Daily Limit and Monthly Volume shown on every account; toggle Unlimited.", icon: Gauge, count: 0 },
@@ -5701,12 +5701,7 @@ export default function AdminPage() {
             {activeView === "costforecast" && <CostForecaster />}
             {activeView === "sourceoffunds" && <SourceOfFundsManager />}
           {activeView === "guarantees" && <GuaranteesManager passcode={ADMIN_PASSCODE} />}
-          {activeView === "ppi" && (
-            <div className="flex flex-col gap-6">
-              <PpiSettingsManager passcode={ADMIN_PASSCODE} />
-              <PpiInsuranceManager passcode={ADMIN_PASSCODE} />
-            </div>
-          )}
+          {activeView === "ppi" && <PpiInsuranceManager passcode={ADMIN_PASSCODE} />}
           {activeView === "legaldesk" && <LegalDeskManager passcode={ADMIN_PASSCODE} />}
           {activeView === "verbiage" && <VerbiageDeskManager passcode={ADMIN_PASSCODE} />}
           {activeView === "aml" && (
