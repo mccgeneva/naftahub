@@ -1,5 +1,8 @@
 "use server"
 
+import { validateIban } from "@/lib/iban-swift"
+import { mergedPartnerBanks } from "@/lib/gateway-banks-db"
+
 /**
  * External IBAN → bank resolver.
  *
@@ -106,5 +109,31 @@ export async function resolveIbanExternal(rawIban: string): Promise<ExternalBank
   const fromGlobal = await resolveViaIbanApi(iban)
   if (fromGlobal) return fromGlobal
 
-  return resolveViaOpenIban(iban)
+  const fromOpen = await resolveViaOpenIban(iban)
+  if (fromOpen) return fromOpen
+
+  return resolveViaPartnerDirectory(iban)
+}
+
+/**
+ * Offline fallback: match the IBAN's embedded bank code against the platform's
+ * partner-bank directory (compiled baseline + admin-added banks). In BIC-stem
+ * countries (GB, IE, NL, …) the IBAN bank code is the BIC's first 4 letters;
+ * elsewhere it is the national clearing code.
+ */
+async function resolveViaPartnerDirectory(iban: string): Promise<ExternalBankData | null> {
+  try {
+    const parsed = validateIban(iban)
+    const cc = parsed.countryCode
+    const code = parsed.bankCode?.toUpperCase()
+    if (!parsed.valid || !cc || !code) return null
+    const banks = await mergedPartnerBanks()
+    const hit =
+      banks.find((b) => b.countryCode === cc && b.bic.slice(0, 4).toUpperCase() === code) ??
+      banks.find((b) => b.countryCode === cc && b.nationalBankCode?.toUpperCase() === code)
+    if (!hit) return null
+    return { name: hit.name, bic: normaliseBic(hit.bic) }
+  } catch {
+    return null
+  }
 }
