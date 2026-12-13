@@ -78,7 +78,7 @@ import { useHolderIdentity } from "@/lib/holder-identity"
 import { usePdfViewer } from "@/lib/pdf-viewer"
 import { VerifiedBankField } from "@/components/verified-bank-field"
 import { CountryCombobox } from "@/components/country-combobox"
-import { countryName, validateIban, validateBic } from "@/lib/iban-swift"
+import { countryName, validateIban, validateBic, isGenericBankInfo } from "@/lib/iban-swift"
 
 const emptyForm = {
   name: "",
@@ -856,10 +856,18 @@ export default function BeneficiariesPage() {
                       value={form.iban}
                       onChange={(v) => updateForm("iban", v)}
                       onResolved={(info) => {
-                        if (info && !form.bankName) updateForm("bankName", info.name)
-                        if (info?.country) updateForm("bankCountry", info.country.toLowerCase())
-                        // Auto-fill the SWIFT/BIC field from the resolved IBAN.
-                        if (info?.bic && !form.swiftBic.trim()) updateForm("swiftBic", info.bic)
+                        if (!info) return
+                        const real = !isGenericBankInfo(info)
+                        const nameIsPlaceholder =
+                          !form.bankName.trim() || /^Bank code /.test(form.bankName) || form.bankName === "Registered institution"
+                        // A real resolution overwrites a stale placeholder name.
+                        if (nameIsPlaceholder && (real || !form.bankName.trim())) updateForm("bankName", info.name)
+                        if (info.country) updateForm("bankCountry", info.country.toLowerCase())
+                        if (info.bic && !form.swiftBic.trim()) updateForm("swiftBic", info.bic)
+                        const address = [info.address, [info.postalCode, info.city].filter(Boolean).join(" ")]
+                          .filter(Boolean)
+                          .join(", ")
+                        if (address && !form.bankAddress.trim()) updateForm("bankAddress", address)
                       }}
                     />
                     <div className="space-y-2">

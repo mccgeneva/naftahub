@@ -152,6 +152,7 @@ const BANK_DIRECTORY: DirectoryEntry[] = [
   { name: "JPMorgan Chase Bank, N.A.", city: "New York", countryCode: "US", bicPrefixes: ["CHASUS"], primaryBic: "CHASUS33", address: "383 Madison Avenue", postalCode: "10179" },
   { name: "Citibank N.A.", city: "New York", countryCode: "US", bicPrefixes: ["CITIUS"], primaryBic: "CITIUS33", address: "388 Greenwich Street", postalCode: "10013" },
   { name: "Bank of America, N.A.", city: "Charlotte", countryCode: "US", bicPrefixes: ["BOFAUS"], primaryBic: "BOFAUS3N", address: "100 North Tryon Street", postalCode: "28255" },
+  { name: "J.P. Morgan SE - London Branch", city: "London", countryCode: "GB", bicPrefixes: ["JPMGGB"], primaryBic: "JPMGGB2L", address: "25 Bank Street, Canary Wharf", postalCode: "E14 5JP", ibanBankCodes: [{ country: "GB", code: "JPMG" }] },
   { name: "NatWest Bank", city: "London", countryCode: "GB", bicPrefixes: ["NWBKGB"], primaryBic: "NWBKGB2L", address: "250 Bishopsgate", postalCode: "EC2M 4AA", ibanBankCodes: [{ country: "GB", code: "NWBK" }] },
   { name: "Barclays Bank PLC", city: "London", countryCode: "GB", bicPrefixes: ["BARCGB"], primaryBic: "BARCGB22", address: "1 Churchill Place", postalCode: "E14 5HP", ibanBankCodes: [{ country: "GB", code: "BARC" }] },
   { name: "HSBC Bank PLC", city: "London", countryCode: "GB", bicPrefixes: ["HBUKGB", "MIDLGB"], primaryBic: "HBUKGB4B", address: "8 Canada Square", postalCode: "E14 5HQ", ibanBankCodes: [{ country: "GB", code: "HBUK" }, { country: "GB", code: "MIDL" }] },
