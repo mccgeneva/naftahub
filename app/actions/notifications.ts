@@ -1,6 +1,7 @@
 "use server"
 
 import { resolveCurrentSession } from "@/lib/session-user"
+import { scheduleNqaiRetrySweep } from "@/lib/nqai-bridge"
 import {
   listNotificationsForUser,
   countUnreadForUser,
@@ -186,6 +187,11 @@ export interface NotificationsSnapshot {
 export async function getMyNotifications(): Promise<NotificationsSnapshot> {
   const session = await resolveCurrentSession()
   if (!session) return { items: [], unread: 0 }
+  try {
+    scheduleNqaiRetrySweep()
+  } catch {
+    /* never block the bell */
+  }
   try {
     const [items, unread] = await Promise.all([
       listNotificationsForUser(session.id),
