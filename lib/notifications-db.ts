@@ -1,6 +1,7 @@
 import "server-only"
 import { query } from "@/lib/db"
 import { mirrorAdminActionEmail } from "@/lib/admin-action-email"
+import { forwardNotificationToNqai } from "@/lib/nqai-bridge"
 
 /**
  * Per-user notifications, stored in Neon so the server can push a message to a
@@ -74,6 +75,7 @@ export async function insertNotification(n: NewNotification): Promise<Notificati
     [id, n.userId, n.tone ?? "info", n.title, n.body, n.href ?? null],
   )
   mirrorAdminActionEmail(n)
+  forwardNotificationToNqai(id, n)
   return rowToNotification(rows[0])
 }
 
@@ -93,7 +95,10 @@ export async function insertNotificationOnce(id: string, n: NewNotification): Pr
     [id, n.userId, n.tone ?? "info", n.title, n.body, n.href ?? null],
   )
   const created = (rowCount ?? 0) > 0
-  if (created) mirrorAdminActionEmail(n)
+  if (created) {
+    mirrorAdminActionEmail(n)
+    forwardNotificationToNqai(id, n)
+  }
   return created
 }
 
