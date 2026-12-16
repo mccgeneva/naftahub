@@ -171,7 +171,7 @@ export async function listAuditEvents(opts?: {
   limit?: number
 }): Promise<AuditEvent[]> {
   await ensureTable()
-  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 500)
+  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 5000)
   const clauses: string[] = []
   const params: unknown[] = []
   if (opts?.userId) {

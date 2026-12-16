@@ -24,6 +24,7 @@ import { isLiveRequest } from "@/lib/live-request"
 import { KIND_LABELS, type ApprovalKind } from "@/lib/approval-kinds"
 import { listAuditEventsInRange } from "@/lib/security-audit-db"
 import { listSubAccountsForUser } from "@/lib/sub-account-db"
+import { listCustomerRecordEvents } from "@/lib/investigation-records"
 import {
   classifyEvent,
   type CustomerInvestigation,
@@ -37,7 +38,7 @@ import {
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Absolute cap on merged timeline rows to keep the payload/PDF sane. */
-const TIMELINE_CAP = 5000
+const TIMELINE_CAP = 20000
 
 /** Facility kinds that represent an open position / exposure worth snapshotting. */
 const POSITION_KINDS: ApprovalKind[] = [
@@ -112,13 +113,15 @@ export async function buildCustomerInvestigation(
     resolveAccountProfileById(userId),
   ])
 
-  const [ledgerAll, approvals, auditEvents, subAccounts] = await Promise.all([
+  const recordOwnerIds = Array.from(new Set([...memberIds, ownerId]))
+  const [ledgerAll, approvals, auditEvents, subAccounts, recordItems] = await Promise.all([
     readLedgerEntries(ownerId).catch(() => []),
     listApprovalsForUsers(memberIds).catch(() => [] as ApprovalRequest[]),
     listAuditEventsInRange({ userIds: memberIds, from: from ?? undefined, to: to ?? undefined, limit: TIMELINE_CAP }).catch(
       () => [],
     ),
     listSubAccountsForUser(ownerId).catch(() => []),
+    listCustomerRecordEvents(recordOwnerIds, from, to).catch(() => [] as TimelineItem[]),
   ])
 
   // Sub-account compartment labels (the shared ledger tags each row with an
@@ -260,23 +263,22 @@ export async function buildCustomerInvestigation(
   // Audit events: already range-filtered + ascending from the DB.
   const memberLabel = new Map<string, string>()
   memberLabel.set(userId, profile.fullName || profile.company || profile.email || userId)
-  // Drop pure noise rows that flood the log without investigative value:
-  //  - admin "signed in as … for maintenance" impersonation-session rows
-  //    (operator maintenance, not customer activity)
-  //  - routine authentication events (Login successful/failed, Logout) — the
-  //    session context (device/IP/last access) already lives in the dossier.
-  // Real customer actions during any session are still captured as their own
-  // audit/ledger/approval events.
-  const isNoiseEvent = (e: (typeof auditEvents)[number]): boolean => {
-    const action = (e.action ?? "").trim().toLowerCase()
-    if (/^login\b|^logout$|^log ?out\b|^signed out|^sign-out|^face id/.test(action)) return true
+  // Nothing is filtered out: logins, failed logins, logouts and Face ID are all
+  // kept. Administrator maintenance (impersonation) sessions are kept too, but
+  // attributed to the administrator so they are never mistaken for the
+  // customer's own actions.
+  const isMaintenanceEvent = (e: (typeof auditEvents)[number]): boolean => {
+    const actingAdmin = e.details && typeof e.details.actingAdmin === "string" ? e.details.actingAdmin : ""
+    if (actingAdmin) return true
     const hay = `${e.action ?? ""} ${describeDetails(e.details, e.action)}`.toLowerCase()
     return /signed in as .+ for maintenance|impersonation session|maintenance session/.test(hay)
   }
-  const activityItems: TimelineItem[] = auditEvents.filter((e) => !isNoiseEvent(e)).map((e) => {
+  const activityItems: TimelineItem[] = auditEvents.map((e) => {
     const { amount, currency } = amountFromDetails(e.details)
     const device = [e.deviceType, e.os, e.browser].filter(Boolean).join(" / ") || null
-    const section = e.category || "Activity"
+    const maintenance = isMaintenanceEvent(e)
+    const actingAdmin = e.details && typeof e.details.actingAdmin === "string" ? e.details.actingAdmin : ""
+    const section = maintenance ? `Administrator · ${e.category || "Activity"}` : e.category || "Activity"
     const type = e.action || "Event"
     const description = describeDetails(e.details, e.action)
     return {
@@ -293,7 +295,9 @@ export async function buildCustomerInvestigation(
       ref: e.id,
       ip: e.ipAddress,
       device,
-      actor: e.account || (e.userId && memberLabel.get(e.userId)) || e.userId || null,
+      actor: maintenance
+        ? `Administrator${actingAdmin ? ` (${actingAdmin})` : ""} — maintenance session`
+        : e.account || (e.userId && memberLabel.get(e.userId)) || e.userId || null,
       compartmentId: "",
       compartment: "",
     }
@@ -367,7 +371,7 @@ export async function buildCustomerInvestigation(
     }
   }
 
-  const merged = [...ledgerItems, ...activityItems, ...approvalItems].sort((a, b) => {
+  const merged = [...ledgerItems, ...activityItems, ...approvalItems, ...recordItems].sort((a, b) => {
     if (a.at < b.at) return -1
     if (a.at > b.at) return 1
     // Stable tiebreak: money movements before activity at the same instant.
@@ -400,7 +404,7 @@ export async function buildCustomerInvestigation(
     counts: {
       total: timeline.length,
       ledger: ledgerItems.length,
-      activity: activityItems.length + approvalItems.length,
+      activity: activityItems.length + approvalItems.length + recordItems.length,
     },
     byCategory,
     truncated,
