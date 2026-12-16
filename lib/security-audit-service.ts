@@ -175,7 +175,7 @@ export async function buildUserAudit(userId: string, opts?: { category?: string 
     getAdminIdentityDetails(userId),
     getLastLoginSelfie(userId),
     listUserDevices(userId),
-    listAuditEvents({ userId, category: opts?.category, limit: 300 }),
+    listAuditEvents({ userId, category: opts?.category, limit: 5000 }),
     listKycDocuments(userId).catch(() => [] as UploadedKycDocument[]),
     // Authoritative account record for THIS userId — the source of truth for the
     // client's name/identity. Never derive identity from event `account` labels:
