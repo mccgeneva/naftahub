@@ -367,6 +367,7 @@ export const PARTNER_BANKS: PartnerBank[] = [
   { key: "dib", name: "Dubai Islamic Bank", country: "United Arab Emirates", countryCode: "AE", bic: "DUIBAEAD", currencies: ["AED", "USD"], region: "Middle East & Africa", nationalBankCode: "042" },
   { key: "mashreq", name: "Mashreq Bank", country: "United Arab Emirates", countryCode: "AE", bic: "BOMLAEAD", currencies: ["AED", "USD", "EUR"], region: "Middle East & Africa", nationalBankCode: "033" },
   { key: "rakbank", name: "RAKBANK", country: "United Arab Emirates", countryCode: "AE", bic: "NRAKAEAK", currencies: ["AED", "USD"], region: "Middle East & Africa", nationalBankCode: "052" },
+  { key: "deutschebankae", name: "Deutsche Bank (Dubai)", country: "United Arab Emirates", countryCode: "AE", bic: "DEUTAEAD", currencies: ["AED", "USD", "EUR"], region: "Middle East & Africa", nationalBankCode: "049" },
   { key: "riyadbank", name: "Riyad Bank", country: "Saudi Arabia", countryCode: "SA", bic: "RIBLSARI", currencies: ["SAR", "USD"], region: "Middle East & Africa", nationalBankCode: "20" },
   { key: "bsf", name: "Banque Saudi Fransi", country: "Saudi Arabia", countryCode: "SA", bic: "BSFRSARI", currencies: ["SAR", "USD", "EUR"], region: "Middle East & Africa", nationalBankCode: "55" },
   { key: "alinma", name: "Alinma Bank", country: "Saudi Arabia", countryCode: "SA", bic: "INMASARI", currencies: ["SAR", "USD"], region: "Middle East & Africa", nationalBankCode: "05" },
