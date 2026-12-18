@@ -3,7 +3,9 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Building2, Plus, Search, Copy, Check, Shield, ArrowLeftRight, FileText, Download } from "lucide-react"
+import { Building2, Plus, Search, Copy, Check, Shield, ArrowLeftRight, FileText, Download, ArrowUpRight } from "lucide-react"
+import { usePdfViewer } from "@/lib/pdf-viewer"
+import { generateAccountDetailsPdf } from "@/lib/account-details-pdf"
 import { Button } from "@/components/ui/button"
 import { useActivityLog } from "@/components/activity-tracker"
 import { useCurrentUser } from "@/lib/use-current-user"
@@ -69,6 +71,56 @@ export default function BankAccountsPage() {
   const [addError, setAddError] = useState<string | null>(null)
   const logActivity = useActivityLog()
   const user = useCurrentUser()
+  const { show: showPdf } = usePdfViewer()
+
+  // Same payment-instructions sheet as the account detail page: beneficiary and
+  // banking coordinates only, no balances or activity.
+  const exportAccountDetails = (account: {
+    id: string
+    accountName?: string
+    bankName?: string
+    country?: string
+    currency: string
+    accountNumber?: string
+    iban?: string
+    swift?: string
+    sortCode?: string
+    routingNumber?: string
+    bsb?: string
+    branchCode?: string
+    branchAddress?: string
+  }) => {
+    const holderCompany = user.company?.trim()
+    const holderName =
+      account.id === "ACC-001"
+        ? (holderCompany && holderCompany !== "—" ? holderCompany : user.fullName) || account.accountName
+        : account.accountName
+    showPdf(
+      generateAccountDetailsPdf({
+        accountName: holderName ?? "",
+        bankName: account.bankName ?? "",
+        country: account.country ?? "",
+        currency: account.currency,
+        accountNumber: account.accountNumber ?? "",
+        iban: account.iban ?? "",
+        swift: account.swift ?? "",
+        sortCode: account.sortCode,
+        routingNumber: account.routingNumber,
+        bsb: account.bsb,
+        branchCode: account.branchCode,
+        branchAddress: account.branchAddress ?? "",
+      }),
+    )
+    logActivity({
+      action: `Exported payment instructions for ${account.bankName ?? holderName ?? "account"}`,
+      category: "Bank Accounts",
+      details: {
+        summary: `Client exported payment instructions (beneficiary and banking coordinates only) — beneficiary "${holderName}".`,
+        account: holderName ?? account.bankName ?? "—",
+        currency: account.currency,
+      },
+    })
+  }
 
   // Full account list with live ledger balances overlaid (shared with the
   // per-account detail page so both surfaces render identical data).
@@ -728,34 +780,52 @@ export default function BankAccountsPage() {
                   router.push(href)
                 }
                 return (
-                  <div className="grid grid-cols-3 gap-2 border-t border-zinc-800 pt-3">
+                  <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
                     <Button
                       variant="outline"
-                      size="sm"
-                      className="h-11 flex-col gap-1 px-1 text-[11px]"
+                      className="h-11 justify-start gap-2 px-3 text-sm"
                       onClick={go(detailHref)}
                     >
-                      <ArrowLeftRight className="h-4 w-4" />
-                      Transactions
+                      <ArrowLeftRight className="h-4 w-4 shrink-0" />
+                      <span className="truncate">Transactions</span>
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
-                      className="h-11 flex-col gap-1 px-1 text-[11px]"
+                      className="h-11 justify-start gap-2 px-3 text-sm"
                       onClick={go(statementHref)}
                     >
-                      <FileText className="h-4 w-4" />
-                      Statement
+                      <FileText className="h-4 w-4 shrink-0" />
+                      <span className="truncate">View Statement</span>
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
-                      className="h-11 flex-col gap-1 px-1 text-[11px]"
-                      onClick={go(statementHref)}
-                      aria-label="Export statement as PDF or CSV"
+                      className="h-11 justify-start gap-2 px-3 text-sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        exportAccountDetails(account)
+                      }}
                     >
-                      <Download className="h-4 w-4" />
-                      Export
+                      <Download className="h-4 w-4 shrink-0" />
+                      <span className="truncate">Export Details</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-11 justify-start gap-2 px-3 text-sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        logActivity({
+                          action: `Started a payment from ${account.accountName ?? account.bankName}`,
+                          category: "Payments",
+                          details: {
+                            summary: `Client initiated a payment from "${account.accountName ?? account.bankName}".`,
+                            account: account.accountName ?? account.bankName ?? "—",
+                          },
+                        })
+                        router.push("/dashboard/payments")
+                      }}
+                    >
+                      <ArrowUpRight className="h-4 w-4 shrink-0" />
+                      <span className="truncate">Send Payment</span>
                     </Button>
                   </div>
                 )
