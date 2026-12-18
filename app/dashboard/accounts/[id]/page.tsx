@@ -270,7 +270,12 @@ export default function AccountDetailPage() {
   }
 
   const handleViewStatement = () => {
-    const scope = account.id === "ACC-001" ? "master" : `cur:${account.currency}`
+    const scope =
+      account.id === "ACC-001"
+        ? "master"
+        : account.id.startsWith("ACC-")
+          ? `cur:${account.currency}`
+          : `acct:${account.id}`
     router.push(`/dashboard/statements?account=${encodeURIComponent(scope)}`)
   }
 

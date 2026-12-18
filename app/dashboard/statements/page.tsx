@@ -37,6 +37,7 @@ import { exportToCsv } from "@/lib/export-utils"
 import { StatementDocument } from "@/components/dashboard/statement-document"
 import { listMySubAccounts } from "@/app/actions/sub-accounts"
 import type { SubAccount } from "@/lib/sub-account-types"
+import { useBankAccounts, normalizeAccountRef } from "@/lib/bank-accounts"
 
 // Categorises a ledger entry as belonging to a "bank instrument" account
 // (yield/PPP, leverage, SBLC/BG/MTN, treasury deposits, accrued interest, SKR).
@@ -79,6 +80,9 @@ export default function StatementsPage() {
   const { entries, currencies } = useLedger()
   const logActivity = useActivityLog()
   const { show } = usePdfViewer()
+  // Registered / payment-gateway bank accounts (everything that isn't an
+  // ACC-* settlement account) each get their own statement scope.
+  const externalAccounts = useBankAccounts().filter((a) => !a.id.startsWith("ACC-"))
 
   const [account, setAccount] = useState("master")
   const [subAccounts, setSubAccounts] = useState<SubAccount[]>([])
@@ -134,8 +138,15 @@ export default function StatementsPage() {
     for (const sub of subAccounts) {
       opts.push({ id: `sub:${sub.id}`, label: `${sub.label} — ${sub.currency} Sub-Account` })
     }
+    for (const acct of externalAccounts) {
+      opts.push({ id: `acct:${acct.id}`, label: `${acct.bankName} — ${acct.currency} Account` })
+    }
     return opts
-  }, [currencies, entries, subAccounts])
+  }, [currencies, entries, subAccounts, externalAccounts])
+
+  const selectedExternal = account.startsWith("acct:")
+    ? externalAccounts.find((a) => a.id === account.slice(5))
+    : undefined
 
   const accountLabel = accountOptions.find((o) => o.id === account)?.label ?? "Master Account"
 
@@ -146,8 +157,11 @@ export default function StatementsPage() {
   const selectedSub = account.startsWith("sub:")
     ? subAccounts.find((s) => s.id === account.slice(4))
     : undefined
-  const stmtIban = selectedSub?.iban || iban
-  const stmtBic = selectedSub?.bic || bic
+  const externalIban =
+    selectedExternal?.iban && selectedExternal.iban !== "—" ? selectedExternal.iban : selectedExternal?.accountNumber
+  const stmtIban = selectedSub?.iban || externalIban || iban
+  const stmtBic = selectedSub?.bic || selectedExternal?.swift || bic
+  const stmtBankName = selectedExternal?.bankName || bankName
   const stmtHolderName = selectedSub ? selectedSub.beneficiaryName?.trim() || selectedSub.label : holderName
   const stmtHolderCompany = selectedSub ? undefined : user.company
   const stmtHolderRepresentative = selectedSub ? undefined : holderRepresentative
@@ -189,6 +203,17 @@ export default function StatementsPage() {
     if (account.startsWith("sub:")) {
       const subId = account.slice(4)
       list = list.filter((e) => e.subAccountId === subId)
+    } else if (account.startsWith("acct:")) {
+      // Same matching as the account detail page: entries in the account's
+      // currency whose receiving reference is this account's IBAN / number.
+      const target = selectedExternal ? normalizeAccountRef(selectedExternal.iban) : ""
+      list = selectedExternal
+        ? list.filter(
+            (e) =>
+              e.currency === selectedExternal.currency &&
+              normalizeAccountRef(e.receivedAccount ? e.receivedAccount : e.account) === target,
+          )
+        : []
     } else if (account.startsWith("cur:")) {
       const cur = account.slice(4)
       // Settlement accounts and the master view are MAIN-only — a sub-account
@@ -207,7 +232,7 @@ export default function StatementsPage() {
     else if (typeFilter === "instruments") list = list.filter(isInstrumentEntry)
     if (statusFilter !== "all") list = list.filter((e) => e.status === statusFilter)
     return list
-  }, [entries, account, currencyFilter, typeFilter, statusFilter])
+  }, [entries, account, currencyFilter, typeFilter, statusFilter, selectedExternal])
 
   // Summary across the selected period (completed entries only count toward money
   // movements, exactly like the statement body).
@@ -270,7 +295,7 @@ export default function StatementsPage() {
         holderCompany: stmtHolderCompany,
         holderRepresentative: stmtHolderRepresentative,
         holderAddress: stmtHolderAddress,
-        bankName,
+        bankName: stmtBankName,
         iban: stmtIban,
         bic: stmtBic,
         accountEmail: stmtAccountEmail,
@@ -568,7 +593,7 @@ export default function StatementsPage() {
         holderCompany={stmtHolderCompany}
         holderRepresentative={stmtHolderRepresentative}
         holderAddress={stmtHolderAddress}
-        bankName={bankName}
+        bankName={stmtBankName}
         bankAddress={bankAddress}
         iban={stmtIban}
         bic={stmtBic}
