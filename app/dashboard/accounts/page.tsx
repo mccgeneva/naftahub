@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Building2, Plus, Search, Copy, Check, Shield } from "lucide-react"
+import { Building2, Plus, Search, Copy, Check, Shield, ArrowLeftRight, FileText, Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useActivityLog } from "@/components/activity-tracker"
 import { useCurrentUser } from "@/lib/use-current-user"
@@ -713,6 +713,53 @@ export default function BankAccountsPage() {
                     : formatCompactCurrency(account.dailyLimit, account.currency)}
                 </span>
               </div>
+
+              {(() => {
+                const detailHref = `/dashboard/accounts/${encodeURIComponent(account.id)}`
+                const scope =
+                  account.id === "ACC-001"
+                    ? "master"
+                    : account.id.startsWith("ACC-")
+                      ? `cur:${account.currency}`
+                      : `acct:${account.id}`
+                const statementHref = `/dashboard/statements?account=${encodeURIComponent(scope)}`
+                const go = (href: string) => (e: React.MouseEvent) => {
+                  e.stopPropagation()
+                  router.push(href)
+                }
+                return (
+                  <div className="grid grid-cols-3 gap-2 border-t border-zinc-800 pt-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-11 flex-col gap-1 px-1 text-[11px]"
+                      onClick={go(detailHref)}
+                    >
+                      <ArrowLeftRight className="h-4 w-4" />
+                      Transactions
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-11 flex-col gap-1 px-1 text-[11px]"
+                      onClick={go(statementHref)}
+                    >
+                      <FileText className="h-4 w-4" />
+                      Statement
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-11 flex-col gap-1 px-1 text-[11px]"
+                      onClick={go(statementHref)}
+                      aria-label="Export statement as PDF or CSV"
+                    >
+                      <Download className="h-4 w-4" />
+                      Export
+                    </Button>
+                  </div>
+                )
+              })()}
             </CardContent>
           </Card>
         ))}
