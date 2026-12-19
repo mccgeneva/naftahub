@@ -222,6 +222,39 @@ export function Messenger({
     }
   }
 
+  const [listMatches, setListMatches] = useState<BankekaParticipant[]>([])
+  const [listSearching, setListSearching] = useState(false)
+
+  useEffect(() => {
+    const q = search.trim()
+    const eligible =
+      !!findByEmail &&
+      (isAdminViewer ? q.length >= 2 : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q))
+    if (!eligible) {
+      setListMatches([])
+      setListSearching(false)
+      return
+    }
+    let cancelled = false
+    setListSearching(true)
+    const timer = setTimeout(async () => {
+      try {
+        const res = await findByEmail!(q)
+        if (cancelled) return
+        if (res.ok) setListMatches(res.matches && res.matches.length > 0 ? res.matches : [res.participant])
+        else setListMatches([])
+      } catch {
+        if (!cancelled) setListMatches([])
+      } finally {
+        if (!cancelled) setListSearching(false)
+      }
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [search, findByEmail, isAdminViewer])
+
   const handleFindByEmail = async () => {
     if (!findByEmail) return
     const email = emailQuery.trim()
@@ -373,9 +406,22 @@ export function Messenger({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search messages"
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              data-1p-ignore
+              data-lpignore="true"
+              placeholder={
+                findByEmail
+                  ? isAdminViewer
+                    ? "Search customers or messages"
+                    : "Search messages or enter an email"
+                  : "Search messages"
+              }
               className="h-9 pl-8 text-base md:text-sm"
-              aria-label="Search conversations"
+              aria-label="Search conversations and customer accounts"
             />
           </div>
           {findByEmail && (
@@ -520,13 +566,57 @@ export function Messenger({
         </div>
 
         <ScrollArea className="flex-1">
-          {filteredConversations.length === 0 ? (
+          {search.trim() && (listSearching || listMatches.length > 0) && (
+            <div className="border-b border-border">
+              <p className="flex items-center gap-2 px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                {isAdminViewer ? "Customer accounts" : "Account"}
+                {listSearching && <Loader2 className="h-3 w-3 animate-spin" aria-label="Searching" />}
+                {!listSearching && listMatches.length > 0 && (
+                  <span className="normal-case tracking-normal">· {listMatches.length}</span>
+                )}
+              </p>
+              <ul className="pb-2">
+                {listMatches
+                  .filter((p) => !filteredConversations.some((c) => c.participant.id === p.id))
+                  .map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openThread(p)
+                          setSearch("")
+                        }}
+                        className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-secondary"
+                      >
+                        <Avatar className="h-10 w-10">
+                          <AvatarFallback className="bg-secondary text-xs text-foreground">{p.initials}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">{p.name}</p>
+                          <p className="truncate text-xs text-muted-foreground">{p.company || "Start a private conversation"}</p>
+                        </div>
+                        <Send className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
+          {filteredConversations.length === 0 && search.trim() && (listSearching || listMatches.length > 0) ? null : filteredConversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary">
                 <MessagesSquare className="h-5 w-5 text-muted-foreground" />
               </div>
-              <p className="text-sm font-medium text-foreground">No conversations yet</p>
-              <p className="text-xs text-muted-foreground text-pretty">{emptyHint}</p>
+              <p className="text-sm font-medium text-foreground">
+                {search.trim() ? "No matches" : "No conversations yet"}
+              </p>
+              <p className="text-xs text-muted-foreground text-pretty">
+                {search.trim()
+                  ? isAdminViewer
+                    ? "No conversation or customer account matches that search. Try part of the name, company or email."
+                    : "No conversation matches. To reach someone new, type their full email address."
+                  : emptyHint}
+              </p>
             </div>
           ) : (
             <ul className="divide-y divide-border">
