@@ -23,6 +23,7 @@ import { effectiveRelationship } from "@/lib/account-hierarchy"
 import { getApprovalById, updateApprovalPayload } from "@/lib/approvals-db"
 import { logActivity } from "@/app/actions/log-activity"
 import { insertNotification } from "@/lib/notifications-db"
+import { notifyAllAdminsOfClientRequest } from "@/lib/notify-admins"
 import {
   insertMessage,
   hideMessageForUser,
@@ -394,6 +395,21 @@ export async function sendMessage(
         })
       } catch (err) {
         console.log("[v0] bankeka client-enquiry notification failed:", (err as Error).message)
+      }
+    } else {
+      // Customer-to-customer message: alert every administrator for compliance
+      // oversight. Skipped when an administrator is the sender.
+      const senderRec = await getDynamicUserById(me).catch(() => undefined)
+      if (!senderRec || !isAdminEmail(senderRec.email)) {
+        const senderLabel = `${sender.name}${sender.company ? ` (${sender.company})` : ""}`
+        const recipientLabel = `${recipient.name}${recipient.company ? ` (${recipient.company})` : ""}`
+        await notifyAllAdminsOfClientRequest({
+          customerName: senderLabel,
+          title: `Bankeka message: ${senderLabel} → ${recipientLabel}`,
+          body: notifyPreview(trimmed, files.length > 0),
+          href: "/dashboard/bankeka",
+          excludeIds: [me, resolvedOther],
+        })
       }
     }
     return { ok: true, message: toMessage(row, me) }
