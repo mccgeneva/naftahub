@@ -123,11 +123,15 @@ export type AuthoritativeTreasuryCandidate = {
 }
 export function pickAuthoritativeTreasuryFinancing<T extends AuthoritativeTreasuryCandidate>(
   candidates: T[],
+  ownerUserId?: string | null,
 ): T | null {
   if (candidates.length === 0) return null
   const isActive = (c: T) => c.status === "secured" || c.status === "shortfall"
   const isFinanced = (c: T) => (c.financedAmount ?? 0) > 0.01
-  const rank = (c: T) => (isActive(c) ? 2 : 0) + (isFinanced(c) ? 1 : 0)
+  // The Master's own active deposit is the pool's deposit of record: administrators
+  // record top-ups there, so it must win over older duplicate rows left on joints.
+  const isOwner = (c: T) => !!ownerUserId && c.userId === ownerUserId && isActive(c)
+  const rank = (c: T) => (isOwner(c) ? 4 : 0) + (isActive(c) ? 2 : 0) + (isFinanced(c) ? 1 : 0)
   const securedTime = (c: T) => {
     const d = c.securedAt || c.establishedAt
     const t = d ? new Date(d).getTime() : Number.POSITIVE_INFINITY

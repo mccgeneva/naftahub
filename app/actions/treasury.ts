@@ -161,6 +161,7 @@ async function readGroupTreasuryAccount(
     )
     if (rows.length === 0) return { account: emptyAccount(), treasuryUserId: userId }
     const candidates = rows.map((r) => ({ userId: String(r.user_id), account: rowToAccount(r) }))
+    const ownerUserId = await resolveDataOwnerIdFor(userId)
     const chosen = pickAuthoritativeTreasuryFinancing(
       candidates.map((c) => ({
         userId: c.userId,
@@ -169,6 +170,7 @@ async function readGroupTreasuryAccount(
         securedAt: c.account.securedAt,
         establishedAt: c.account.establishedAt,
       })),
+      ownerUserId,
     )
     const winner = chosen ? candidates.find((c) => c.userId === chosen.userId) : undefined
     if (winner) return { account: winner.account, treasuryUserId: winner.userId }

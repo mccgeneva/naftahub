@@ -3669,6 +3669,7 @@ export async function reconcileMyApprovedCredits(): Promise<{ ok: boolean; appli
           establishedAt: r.established_at,
           transactions: r.transactions,
         })),
+        await resolveDataOwnerIdFor(session.id),
       )
       const authTxns = authoritative && Array.isArray(authoritative.transactions) ? authoritative.transactions : []
       if (authoritative && authTxns.length > 0) {
