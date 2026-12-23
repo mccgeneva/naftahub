@@ -21,7 +21,7 @@ import { notifyTreasuryInterestDebit } from "@/app/actions/notifications"
  */
 export function TreasuryFinancingReconciler() {
   const { account, hydrated: treasuryHydrated } = useTreasury()
-  const { entries, addDebit, balanceFor, hydrated: ledgerHydrated } = useLedger()
+  const { entries, addDebit, addReceipt, balanceFor, hydrated: ledgerHydrated } = useLedger()
 
   // Ids posted (or attempted) this session — the loop breaker. Tracking
   // attempts in a ref (not state) guarantees each id is posted at most once per
@@ -49,8 +49,16 @@ export function TreasuryFinancingReconciler() {
     for (const post of posts) {
       // Mark attempted BEFORE writing so a re-render mid-flight cannot re-post.
       attemptedRef.current.add(post.entry.id)
+      // The drawdown pair is a credit + an offsetting debit; posting the credit as
+      // a debit wrongly removes the financed amount twice from the balance.
+      if (post.direction === "credit") {
+        addReceipt(post.entry)
+        runningBalance = Math.round((runningBalance + post.entry.amount + Number.EPSILON) * 100) / 100
+        continue
+      }
       addDebit(post.entry)
       runningBalance = Math.round((runningBalance - post.entry.amount + Number.EPSILON) * 100) / 100
+      if (post.entry.category !== "Treasury Interest") continue
 
       // Emit one notification per newly-posted charge. The action dedupes on the
       // charge id, so even if a post is retried the client sees it only once.
@@ -62,7 +70,7 @@ export function TreasuryFinancingReconciler() {
         tierLabel,
       })
     }
-  }, [account, entries, treasuryHydrated, ledgerHydrated, addDebit, balanceFor])
+  }, [account, entries, treasuryHydrated, ledgerHydrated, addDebit, addReceipt, balanceFor])
 
   return null
 }
