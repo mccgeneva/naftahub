@@ -32,6 +32,27 @@ export interface InvestigationFacility {
   }[]
 }
 
+/** Lifetime request/approval history for one financing or exposure product. */
+export interface InvestigationCreditHistory {
+  kind: string
+  label: string
+  /** Whether it creates borrowed exposure (debit) or is an investment/credit product. */
+  exposure: "Debit" | "Credit"
+  requested: number
+  approved: number
+  rejected: number
+  cancelled: number
+  pending: number
+  /** Approved and still running. */
+  live: number
+  /** Approved, then repaid / closed / settled. */
+  closed: number
+  /** Sum of approved amounts, per currency. */
+  approvedTotals: { currency: string; amount: number }[]
+  firstRequestedAt: string | null
+  lastRequestedAt: string | null
+}
+
 /** A single chronological event in the reconstructed activity log. */
 export interface TimelineItem {
   /** ISO timestamp — the timeline is sorted strictly ascending by this. */
@@ -90,6 +111,8 @@ export interface CustomerInvestigation {
   /** Current balances split per pocket (master + each sub-account). */
   compartments: InvestigationCompartment[]
   facilities: InvestigationFacility[]
+  /** Lifetime count of requested / approved / rejected financing per product. */
+  creditHistory: InvestigationCreditHistory[]
   /** Chronological, exact-time-order reconstruction of the customer's activity. */
   timeline: TimelineItem[]
   counts: { total: number; ledger: number; activity: number }

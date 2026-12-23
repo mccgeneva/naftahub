@@ -31,11 +31,34 @@ import {
   type InvestigationBalance,
   type InvestigationCategory,
   type InvestigationCompartment,
+  type InvestigationCreditHistory,
   type InvestigationFacility,
   type TimelineItem,
 } from "@/lib/investigation-types"
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Products that create borrowed exposure for the customer. */
+const DEBIT_EXPOSURE_KINDS: ApprovalKind[] = [
+  "leverage",
+  "internal_loan",
+  "monetization",
+  "project_funding",
+  "treasury_lending",
+  "debit_termination",
+]
+
+/** Investment / credit-side products the customer committed funds or collateral to. */
+const CREDIT_EXPOSURE_KINDS: ApprovalKind[] = [
+  "ppp",
+  "trading_fund",
+  "fiduciary",
+  "instrument",
+  "commodity",
+  "dof",
+  "dtc",
+  "euroclear",
+]
 
 /** Absolute cap on merged timeline rows to keep the payload/PDF sane. */
 const TIMELINE_CAP = 20000
@@ -210,6 +233,61 @@ export async function buildCustomerInvestigation(
     facilityMap.set(a.kind, entry)
   }
   const facilities = Array.from(facilityMap.values()).sort((a, b) => b.liveCount - a.liveCount)
+
+  // Lifetime credit history: every request ever made per financing product,
+  // regardless of the selected date range.
+  type HistoryAcc = InvestigationCreditHistory & { totals: Map<string, number> }
+  const historyMap = new Map<string, HistoryAcc>()
+  for (const a of approvals) {
+    const exposure = DEBIT_EXPOSURE_KINDS.includes(a.kind)
+      ? "Debit"
+      : CREDIT_EXPOSURE_KINDS.includes(a.kind)
+        ? "Credit"
+        : null
+    if (!exposure) continue
+    const h: HistoryAcc =
+      historyMap.get(a.kind) ??
+      {
+        kind: a.kind,
+        label: KIND_LABELS[a.kind] ?? a.kind,
+        exposure,
+        requested: 0,
+        approved: 0,
+        rejected: 0,
+        cancelled: 0,
+        pending: 0,
+        live: 0,
+        closed: 0,
+        approvedTotals: [],
+        firstRequestedAt: null,
+        lastRequestedAt: null,
+        totals: new Map<string, number>(),
+      }
+    h.requested += 1
+    const status = String(a.status)
+    if (status === "approved") {
+      h.approved += 1
+      if (isLiveRequest(livenessRecord(a))) h.live += 1
+      else h.closed += 1
+      if (typeof a.amount === "number" && Number.isFinite(a.amount)) {
+        const cur = a.currency || "EUR"
+        h.totals.set(cur, (h.totals.get(cur) ?? 0) + a.amount)
+      }
+    } else if (status === "rejected") h.rejected += 1
+    else if (status === "cancelled") h.cancelled += 1
+    else h.pending += 1
+    if (!h.firstRequestedAt || a.createdAt < h.firstRequestedAt) h.firstRequestedAt = a.createdAt
+    if (!h.lastRequestedAt || a.createdAt > h.lastRequestedAt) h.lastRequestedAt = a.createdAt
+    historyMap.set(a.kind, h)
+  }
+  const creditHistory: InvestigationCreditHistory[] = Array.from(historyMap.values())
+    .map(({ totals, ...h }) => ({
+      ...h,
+      approvedTotals: Array.from(totals.entries())
+        .map(([currency, amount]) => ({ currency, amount: round2(amount) }))
+        .sort((x, y) => y.amount - x.amount),
+    }))
+    .sort((x, y) => (x.exposure === y.exposure ? y.requested - x.requested : x.exposure === "Debit" ? -1 : 1))
 
   // --- Chronological timeline (merged ledger + audit trail) -----------------
   // Ledger: run a cumulative SETTLED balance PER POCKET+currency over the FULL
@@ -400,6 +478,7 @@ export async function buildCustomerInvestigation(
     balances,
     compartments,
     facilities,
+    creditHistory,
     timeline,
     counts: {
       total: timeline.length,

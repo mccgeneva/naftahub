@@ -132,6 +132,37 @@ export function buildInvestigationDoc(data: CustomerInvestigation): jsPDF {
       y += 1
     }
   }
+  if (data.creditHistory?.length) {
+    if (y > PAGE_H - 30) {
+      doc.addPage()
+      y = M
+    }
+    doc.setFont("helvetica", "bold")
+    doc.setFontSize(9.5)
+    doc.setTextColor(...BRAND.ink)
+    doc.text("Credit history (all time)", M, y)
+    y += 4.6
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(8)
+    for (const h of data.creditHistory) {
+      doc.setTextColor(...BRAND.ink)
+      doc.text(
+        `${h.label} (${h.exposure}): asked ${h.requested}, approved ${h.approved}, rejected ${h.rejected}, live ${h.live}, closed ${h.closed}, pending ${h.pending}`,
+        M,
+        y,
+      )
+      y += 4.2
+      if (h.approvedTotals.length) {
+        doc.setTextColor(...BRAND.slate)
+        doc.text(`Approved total: ${h.approvedTotals.map((t) => money(t.amount, t.currency)).join(" · ")}`, M + 4, y)
+        y += 4.2
+      }
+      if (y > PAGE_H - 20) {
+        doc.addPage()
+        y = M
+      }
+    }
+  }
   y += 3
 
   // --- Balances by pocket (master + sub-account compartments) --------------

@@ -462,6 +462,42 @@ export function CustomerInvestigation() {
                 </div>
               ) : null}
 
+              {report.creditHistory?.length ? (
+                <div className="space-y-2">
+                  <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <Layers className="h-3.5 w-3.5" /> Credit history (all time, incl. joint members)
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    {report.creditHistory.map((h) => (
+                      <div key={h.kind} className="rounded-lg border border-border bg-secondary/20 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="min-w-0 truncate text-sm font-semibold text-foreground">{h.label}</p>
+                          <Badge variant="outline" className={h.exposure === "Debit" ? "text-destructive" : "text-primary"}>
+                            {h.exposure}
+                          </Badge>
+                        </div>
+                        <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                          <div><p className="text-muted-foreground">Asked</p><p className="font-semibold text-foreground">{h.requested}</p></div>
+                          <div><p className="text-muted-foreground">Approved</p><p className="font-semibold text-foreground">{h.approved}</p></div>
+                          <div><p className="text-muted-foreground">Rejected</p><p className="font-semibold text-foreground">{h.rejected}</p></div>
+                          <div><p className="text-muted-foreground">Live</p><p className="font-semibold text-foreground">{h.live}</p></div>
+                          <div><p className="text-muted-foreground">Closed</p><p className="font-semibold text-foreground">{h.closed}</p></div>
+                          <div><p className="text-muted-foreground">Pending</p><p className="font-semibold text-foreground">{h.pending + h.cancelled > 0 ? `${h.pending}${h.cancelled ? ` · ${h.cancelled} cxl` : ""}` : 0}</p></div>
+                        </div>
+                        {h.approvedTotals.length ? (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Approved total:{" "}
+                            <span className="font-medium text-foreground">
+                              {h.approvedTotals.map((t) => fmtMoney(t.amount, t.currency)).join(" · ")}
+                            </span>
+                          </p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               {/* Balances split per pocket — only meaningful with sub-accounts */}
               {report.compartments.length > 1 ? (
                 <div className="space-y-2">
