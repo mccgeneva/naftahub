@@ -1,90 +1,167 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { upload } from "@vercel/blob/client"
-import { FileSignature, Loader2, Download, ImageIcon, PenLine } from "lucide-react"
+import { FileSignature, Loader2, ImageIcon, PenLine, X } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Badge } from "@/components/ui/badge"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useCurrentUser } from "@/lib/use-current-user"
 import { usePdfViewer } from "@/lib/pdf-viewer"
-import { downloadFile } from "@/lib/download-file"
-import { recordPaymasterAgreement } from "@/app/actions/paymaster"
+import { saveMyPaymasterAgreement } from "@/app/actions/paymaster"
 import { generatePaymasterAgreementPdf, type AgreementImage } from "@/lib/paymaster-agreement-pdf"
-import type { PaymasterAccount, PaymasterAgreement } from "@/lib/paymaster"
+import {
+  emptyAgreementForm,
+  type AgreementParty,
+  type PaymasterAccount,
+  type PaymasterAgreement,
+  type PaymasterAgreementForm,
+} from "@/lib/paymaster"
 
-function readImage(file: File): Promise<AgreementImage> {
+function dataUrlToImage(dataUrl: string): Promise<AgreementImage> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve({ dataUrl, width: img.naturalWidth, height: img.naturalHeight })
+    img.onerror = () => reject(new Error("The file is not a valid image."))
+    img.src = dataUrl
+  })
+}
+
+function readFile(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error("Could not read the image."))
-    reader.onload = () => {
-      const dataUrl = String(reader.result)
-      const img = new Image()
-      img.onload = () => resolve({ dataUrl, width: img.naturalWidth, height: img.naturalHeight })
-      img.onerror = () => reject(new Error("The file is not a valid image."))
-      img.src = dataUrl
-    }
+    reader.onload = () => resolve(String(reader.result))
     reader.readAsDataURL(file)
   })
 }
 
+async function loadRemoteImage(url: string): Promise<AgreementImage | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(20000) })
+    if (!res.ok) return null
+    return await dataUrlToImage(await readFile(await res.blob()))
+  } catch {
+    return null
+  }
+}
+
 export function PaymasterAgreementCard({
   account,
-  agreements,
-  onChanged,
+  editing,
+  onSaved,
+  onCancelEdit,
 }: {
   account: PaymasterAccount | null
-  agreements: PaymasterAgreement[]
-  onChanged: () => void
+  editing: PaymasterAgreement | null
+  onSaved: () => void
+  onCancelEdit: () => void
 }) {
   const user = useCurrentUser()
   const { show } = usePdfViewer()
-  const [company, setCompany] = useState(user.company ?? "")
-  const [representative, setRepresentative] = useState(user.fullName ?? "")
-  const [address, setAddress] = useState("")
-  const [email, setEmail] = useState(user.accountEmail || user.email || "")
-  const [registration, setRegistration] = useState("")
-  const [clientName, setClientName] = useState("")
-  const [clientRep, setClientRep] = useState("")
-  const [clientAddress, setClientAddress] = useState("")
-  const [clientEmail, setClientEmail] = useState("")
-  const [feeTerms, setFeeTerms] = useState("")
-  const [governingLaw, setGoverningLaw] = useState("Switzerland")
+  const [form, setForm] = useState<PaymasterAgreementForm>(
+    () =>
+      editing?.formData ??
+      emptyAgreementForm({
+        name: user.company ?? "",
+        representative: user.fullName ?? "",
+        email: user.accountEmail || user.email || "",
+      }),
+  )
   const [letterhead, setLetterhead] = useState<AgreementImage | null>(null)
   const [signature, setSignature] = useState<AgreementImage | null>(null)
+  const [uploading, setUploading] = useState<"letterhead" | "signature" | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function pickImage(file: File | undefined, set: (v: AgreementImage | null) => void) {
+  // A legacy agreement saved before form data existed opens prefilled with
+  // what was stored on the record.
+  useEffect(() => {
+    if (editing && !editing.formData) {
+      setForm((f) => ({
+        ...f,
+        client: {
+          ...f.client,
+          name: editing.counterpartyName,
+          email: editing.counterpartyEmail,
+          address: editing.counterpartyAddress,
+        },
+      }))
+    }
+  }, [editing])
+
+  // Reload the stored letterhead and signature when reopening an agreement.
+  useEffect(() => {
+    const lh = editing?.formData?.letterheadUrl
+    const sg = editing?.formData?.signatureUrl
+    if (lh) loadRemoteImage(lh).then(setLetterhead)
+    if (sg) loadRemoteImage(sg).then(setSignature)
+  }, [editing])
+
+  const setParty = (side: "paymaster" | "client", key: keyof AgreementParty, value: string) =>
+    setForm((f) => ({ ...f, [side]: { ...f[side], [key]: value } }))
+  const set = <K extends keyof PaymasterAgreementForm>(key: K, value: PaymasterAgreementForm[K]) =>
+    setForm((f) => ({ ...f, [key]: value }))
+
+  async function pickImage(file: File | undefined, kind: "letterhead" | "signature") {
     if (!file) return
     if (!/^image\/(png|jpe?g)$/i.test(file.type)) {
       toast.error("Use a PNG or JPEG image.")
       return
     }
     try {
-      set(await readImage(file))
+      const image = await dataUrlToImage(await readFile(file))
+      if (kind === "letterhead") setLetterhead(image)
+      else setSignature(image)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not load the image.")
+      return
+    }
+    setUploading(kind)
+    try {
+      const ext = file.type.includes("png") ? "png" : "jpg"
+      const stored = await upload(`paymaster/assets/${kind}-${Date.now()}.${ext}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/paymaster/blob-upload",
+        abortSignal: AbortSignal.timeout(60000),
+      })
+      set(kind === "letterhead" ? "letterheadUrl" : "signatureUrl", stored.url)
+    } catch {
+      toast.warning("The image is used for this PDF but could not be saved for later edits.")
+    } finally {
+      setUploading(null)
     }
   }
 
-  const canGenerate = company.trim() && representative.trim() && clientName.trim()
+  function clearImage(kind: "letterhead" | "signature") {
+    if (kind === "letterhead") {
+      setLetterhead(null)
+      set("letterheadUrl", null)
+    } else {
+      setSignature(null)
+      set("signatureUrl", null)
+    }
+  }
+
+  const canGenerate =
+    form.paymaster.name.trim() && form.paymaster.representative.trim() && form.client.name.trim() && !uploading
 
   async function generate() {
     setBusy(true)
     try {
+      const version = editing ? editing.version + 1 : 1
       const pdf = generatePaymasterAgreementPdf({
-        paymaster: { company, representative, address, email, registration },
-        counterparty: { name: clientName, representative: clientRep, address: clientAddress, email: clientEmail },
+        reference: editing?.reference,
+        version,
+        form,
         account:
           account?.status === "active" && account.iban
             ? { iban: account.iban, bic: account.bic ?? "", bankName: account.bankName ?? "", currency: account.currency }
             : null,
-        feeTerms,
-        governingLaw,
-        termMonths: 12,
         letterhead,
         signature,
       })
@@ -100,129 +177,192 @@ export function PaymasterAgreementCard({
         })
         pdfUrl = stored.url
       } catch {
-        toast.warning("The agreement was generated but could not be stored. You can still download it now.")
+        toast.warning("The agreement was generated but the PDF could not be stored. You can still download it now.")
       }
 
-      const res = await recordPaymasterAgreement({
+      const res = await saveMyPaymasterAgreement({
+        agreementId: editing?.id ?? null,
         reference: pdf.reference,
         title: pdf.title,
-        counterpartyName: clientName,
-        counterpartyEmail: clientEmail,
-        counterpartyAddress: clientAddress,
         pdfUrl,
+        form,
       })
       if (!res.ok) toast.error(res.error)
-      else toast.success("Agreement generated and saved to your documents")
+      else toast.success(editing ? `Saved as version ${res.agreement.version}` : "Agreement saved to My agreements")
       show(pdf)
-      onChanged()
+      onSaved()
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Card className="min-w-0">
+    <Card className="min-w-0" id="agreement-editor">
       <CardHeader>
-        <div className="flex items-center gap-2">
-          <FileSignature className="size-5 shrink-0 text-primary" aria-hidden />
-          <CardTitle className="text-base">Paymaster service agreement</CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <FileSignature className="size-5 shrink-0 text-primary" aria-hidden />
+            <CardTitle className="truncate text-base">{editing ? "Edit agreement" : "New paymaster agreement"}</CardTitle>
+          </div>
+          {editing && (
+            <Badge variant="secondary" className="shrink-0">
+              v{editing.version}
+            </Badge>
+          )}
         </div>
         <CardDescription className="text-pretty">
-          Issue an agreement between your company and your client, on your own letterhead and with your signature. You
-          handle signing with your client outside the platform.
+          {editing
+            ? `Editing ${editing.reference}. Saving creates version ${editing.version + 1}; the reference stays the same.`
+            : "A full international paymaster agreement on your own letterhead: 30 articles, signature blocks and four annexes."}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        <PartyFields legend="Your company (Paymaster)" prefix="pm" party={form.paymaster} onChange={(k, v) => setParty("paymaster", k, v)} />
+        <PartyFields legend="Your client" prefix="cl" party={form.client} onChange={(k, v) => setParty("client", k, v)} />
+
         <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-sm font-medium text-foreground">Your company</legend>
-          <Field id="pm-co" label="Company name" value={company} onChange={setCompany} />
-          <Field id="pm-rep" label="Signatory" value={representative} onChange={setRepresentative} />
-          <Field id="pm-reg" label="Registration number (optional)" value={registration} onChange={setRegistration} />
-          <Field id="pm-addr" label="Registered address" value={address} onChange={setAddress} />
-          <Field id="pm-mail" label="Email" value={email} onChange={setEmail} type="email" />
+          <legend className="mb-1 text-sm font-medium text-foreground">Scope and fees</legend>
+          <TextArea
+            id="ag-services"
+            label="Services (optional)"
+            value={form.services}
+            onChange={(v) => set("services", v)}
+            placeholder="e.g. receipt and disbursement of funds for the purchase of EN590 diesel cargoes"
+          />
+          <TextArea
+            id="ag-fees"
+            label="Fee schedule (Annex B)"
+            value={form.feeTerms}
+            onChange={(v) => set("feeTerms", v)}
+            placeholder="e.g. 0.5% of each disbursed amount, minimum EUR 500 per transaction, invoiced monthly"
+          />
+          <Field
+            id="ag-cap"
+            label="Liability cap (optional)"
+            value={form.liabilityCap}
+            onChange={(v) => set("liabilityCap", v)}
+            placeholder="Default: fees paid in the previous 12 months"
+          />
         </fieldset>
 
         <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-sm font-medium text-foreground">Your client</legend>
-          <Field id="pm-cn" label="Client company or name" value={clientName} onChange={setClientName} />
-          <Field id="pm-cr" label="Client signatory" value={clientRep} onChange={setClientRep} />
-          <Field id="pm-ca" label="Client address" value={clientAddress} onChange={setClientAddress} />
-          <Field id="pm-ce" label="Client email" value={clientEmail} onChange={setClientEmail} type="email" />
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-sm font-medium text-foreground">Terms</legend>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pm-fees">Fees</Label>
-            <Textarea
-              id="pm-fees"
-              rows={3}
-              className="text-base"
-              value={feeTerms}
-              onChange={(e) => setFeeTerms(e.target.value)}
-              placeholder="e.g. 0.5% of each disbursed amount, invoiced monthly"
+          <legend className="mb-1 text-sm font-medium text-foreground">Term and law</legend>
+          <Field id="ag-date" label="Effective date" type="date" value={form.effectiveDate} onChange={(v) => set("effectiveDate", v)} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              id="ag-term"
+              label="Initial term (months)"
+              type="number"
+              value={String(form.termMonths)}
+              onChange={(v) => set("termMonths", Number(v) || 0)}
+            />
+            <Field
+              id="ag-notice"
+              label="Notice (days)"
+              type="number"
+              value={String(form.noticeDays)}
+              onChange={(v) => set("noticeDays", Number(v) || 0)}
             />
           </div>
-          <Field id="pm-law" label="Governing law" value={governingLaw} onChange={setGoverningLaw} />
+          <Field id="ag-law" label="Governing law" value={form.governingLaw} onChange={(v) => set("governingLaw", v)} />
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="ag-dispute">Dispute resolution</Label>
+            <Select
+              value={form.disputeResolution}
+              onValueChange={(v) => set("disputeResolution", v === "courts" ? "courts" : "arbitration")}
+            >
+              <SelectTrigger id="ag-dispute" className="h-11 text-base">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="arbitration">ICC arbitration (recommended for cross-border)</SelectItem>
+                <SelectItem value="courts">Competent state courts</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Field
+            id="ag-seat"
+            label={form.disputeResolution === "arbitration" ? "Seat of arbitration" : "Courts of"}
+            value={form.disputeSeat}
+            onChange={(v) => set("disputeSeat", v)}
+          />
         </fieldset>
 
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-sm font-medium text-foreground">Letterhead and signature</legend>
           <ImagePick
-            id="pm-lh"
+            id="ag-lh"
             icon={<ImageIcon className="size-4" aria-hidden />}
-            label={letterhead ? "Letterhead added" : "Upload letterhead (PNG or JPEG)"}
-            onPick={(f) => pickImage(f, setLetterhead)}
-            onClear={letterhead ? () => setLetterhead(null) : undefined}
+            label={uploading === "letterhead" ? "Saving letterhead…" : letterhead ? "Letterhead added" : "Upload letterhead (PNG or JPEG)"}
+            onPick={(f) => pickImage(f, "letterhead")}
+            onClear={letterhead ? () => clearImage("letterhead") : undefined}
           />
           <ImagePick
-            id="pm-sig"
+            id="ag-sig"
             icon={<PenLine className="size-4" aria-hidden />}
-            label={signature ? "Signature added" : "Upload signature (PNG or JPEG)"}
-            onPick={(f) => pickImage(f, setSignature)}
-            onClear={signature ? () => setSignature(null) : undefined}
+            label={uploading === "signature" ? "Saving signature…" : signature ? "Signature added" : "Upload signature (PNG or JPEG)"}
+            onPick={(f) => pickImage(f, "signature")}
+            onClear={signature ? () => clearImage("signature") : undefined}
           />
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Without a letterhead, your company name and address are printed as the header. Images stay on your device;
-            only the finished PDF is stored.
+            Without a letterhead, your company name and address are printed as the header. Both images are saved with
+            the agreement so you can regenerate it later.
           </p>
         </fieldset>
 
-        <Button className="h-11" onClick={generate} disabled={busy || !canGenerate}>
-          {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileSignature className="size-4" aria-hidden />}
-          Generate agreement PDF
-        </Button>
-
-        {agreements.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium text-foreground">Generated agreements</h3>
-            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-              {agreements.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 p-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{a.counterpartyName || a.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {a.reference} · {new Date(a.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  {a.pdfUrl && (
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-11 shrink-0"
-                      aria-label={`Download agreement ${a.reference}`}
-                      onClick={() => downloadFile(a.pdfUrl as string, `Paymaster-Agreement-${a.reference}.pdf`)}
-                    >
-                      <Download className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div className="flex flex-col gap-2">
+          <Button className="h-11" onClick={generate} disabled={busy || !canGenerate}>
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileSignature className="size-4" aria-hidden />}
+            {editing ? `Save version ${editing.version + 1} and generate PDF` : "Generate and save agreement"}
+          </Button>
+          {editing && (
+            <Button variant="outline" className="h-11" onClick={onCancelEdit} disabled={busy}>
+              <X className="size-4" aria-hidden />
+              Cancel editing
+            </Button>
+          )}
+        </div>
       </CardContent>
     </Card>
+  )
+}
+
+function PartyFields({
+  legend,
+  prefix,
+  party,
+  onChange,
+}: {
+  legend: string
+  prefix: string
+  party: AgreementParty
+  onChange: (key: keyof AgreementParty, value: string) => void
+}) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 text-sm font-medium text-foreground">{legend}</legend>
+      <Field id={`${prefix}-name`} label="Legal name" value={party.name} onChange={(v) => onChange("name", v)} />
+      <Field
+        id={`${prefix}-jur`}
+        label="Jurisdiction of incorporation"
+        value={party.jurisdiction}
+        onChange={(v) => onChange("jurisdiction", v)}
+        placeholder="e.g. Switzerland"
+      />
+      <Field id={`${prefix}-reg`} label="Registration number" value={party.registration} onChange={(v) => onChange("registration", v)} />
+      <Field id={`${prefix}-addr`} label="Registered address" value={party.address} onChange={(v) => onChange("address", v)} />
+      <div className="grid grid-cols-2 gap-3">
+        <Field id={`${prefix}-rep`} label="Signatory" value={party.representative} onChange={(v) => onChange("representative", v)} />
+        <Field
+          id={`${prefix}-title`}
+          label="Position"
+          value={party.representativeTitle}
+          onChange={(v) => onChange("representativeTitle", v)}
+          placeholder="Director"
+        />
+      </div>
+      <Field id={`${prefix}-mail`} label="Notices email" type="email" value={party.email} onChange={(v) => onChange("email", v)} />
+    </fieldset>
   )
 }
 
@@ -232,17 +372,48 @@ function Field({
   value,
   onChange,
   type = "text",
+  placeholder,
 }: {
   id: string
   label: string
   value: string
   onChange: (v: string) => void
   type?: string
+  placeholder?: string
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type={type}
+        inputMode={type === "number" ? "numeric" : undefined}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-11 text-base"
+      />
+    </div>
+  )
+}
+
+function TextArea({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
 }) {
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} className="h-11 text-base" />
+      <Textarea id={id} rows={3} className="text-base" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
     </div>
   )
 }

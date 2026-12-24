@@ -27,6 +27,64 @@ export interface PaymasterAccount {
   activatedAt: string | null
 }
 
+export interface AgreementParty {
+  name: string
+  representative: string
+  representativeTitle: string
+  registration: string
+  jurisdiction: string
+  address: string
+  email: string
+}
+
+export type DisputeResolution = "arbitration" | "courts"
+
+/** Everything needed to regenerate an agreement. Stored with each agreement
+ *  so it can be reopened, edited and re-issued as a new version. */
+export interface PaymasterAgreementForm {
+  paymaster: AgreementParty
+  client: AgreementParty
+  effectiveDate: string
+  termMonths: number
+  noticeDays: number
+  services: string
+  feeTerms: string
+  liabilityCap: string
+  governingLaw: string
+  disputeResolution: DisputeResolution
+  disputeSeat: string
+  letterheadUrl: string | null
+  signatureUrl: string | null
+}
+
+export const EMPTY_PARTY: AgreementParty = {
+  name: "",
+  representative: "",
+  representativeTitle: "",
+  registration: "",
+  jurisdiction: "",
+  address: "",
+  email: "",
+}
+
+export function emptyAgreementForm(paymaster?: Partial<AgreementParty>): PaymasterAgreementForm {
+  return {
+    paymaster: { ...EMPTY_PARTY, representativeTitle: "Director", ...paymaster },
+    client: { ...EMPTY_PARTY },
+    effectiveDate: new Date().toISOString().slice(0, 10),
+    termMonths: 12,
+    noticeDays: 30,
+    services: "",
+    feeTerms: "",
+    liabilityCap: "",
+    governingLaw: "Switzerland",
+    disputeResolution: "arbitration",
+    disputeSeat: "Geneva, Switzerland",
+    letterheadUrl: null,
+    signatureUrl: null,
+  }
+}
+
 export interface PaymasterAgreement {
   id: string
   userId: string
@@ -37,7 +95,10 @@ export interface PaymasterAgreement {
   counterpartyEmail: string
   counterpartyAddress: string
   pdfUrl: string | null
+  formData: PaymasterAgreementForm | null
+  version: number
   createdAt: string
+  updatedAt: string
 }
 
 export interface PaymasterCustomerBenefit {

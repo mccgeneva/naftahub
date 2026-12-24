@@ -7,10 +7,21 @@ import { getMyPaymaster } from "@/app/actions/paymaster"
 import { PaymasterAccountCard } from "@/components/paymaster/paymaster-account-card"
 import { PaymasterBenefitCard } from "@/components/paymaster/paymaster-benefit-card"
 import { PaymasterAgreementCard } from "@/components/paymaster/paymaster-agreement-card"
+import { PaymasterAgreementLibrary } from "@/components/paymaster/paymaster-agreement-library"
+import { useState } from "react"
+import type { PaymasterAgreement } from "@/lib/paymaster"
 
 export default function PaymasterPage() {
   const { isVisitor } = useTierCapabilities()
   const { data, isLoading, mutate } = useSWR(isVisitor ? null : "paymaster-overview", () => getMyPaymaster())
+  const [editing, setEditing] = useState<PaymasterAgreement | null>(null)
+
+  function startEdit(a: PaymasterAgreement) {
+    setEditing(a)
+    requestAnimationFrame(() =>
+      document.getElementById("agreement-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    )
+  }
 
   if (isVisitor || (data && !data.eligible)) {
     return (
@@ -40,8 +51,26 @@ export default function PaymasterPage() {
           <div className="flex min-w-0 flex-col gap-6">
             <PaymasterAccountCard account={data.account} onChanged={() => mutate()} />
             <PaymasterBenefitCard data={data} onChanged={() => mutate()} />
+            <PaymasterAgreementLibrary
+              agreements={data.agreements}
+              editingId={editing?.id ?? null}
+              onEdit={startEdit}
+              onChanged={() => {
+                setEditing(null)
+                mutate()
+              }}
+            />
           </div>
-          <PaymasterAgreementCard account={data.account} agreements={data.agreements} onChanged={() => mutate()} />
+          <PaymasterAgreementCard
+            key={editing ? `${editing.id}-${editing.version}` : "new"}
+            account={data.account}
+            editing={editing}
+            onSaved={() => {
+              setEditing(null)
+              mutate()
+            }}
+            onCancelEdit={() => setEditing(null)}
+          />
         </div>
       )}
     </div>
