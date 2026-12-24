@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf"
+import { jsPDF, AcroFormTextField } from "jspdf"
 import { formatDate, makeDocRef, type GeneratedPdf } from "@/lib/pdf-core"
 import type { PaymasterAgreementForm, AgreementParty } from "@/lib/paymaster"
 
@@ -36,6 +36,8 @@ interface Article {
 const INK: [number, number, number] = [20, 24, 32]
 const MUTED: [number, number, number] = [100, 106, 118]
 const RULE: [number, number, number] = [214, 218, 224]
+const FIELD_FILL: [number, number, number] = [236, 243, 252]
+const FIELD_BORDER: [number, number, number] = [160, 182, 212]
 
 function imageFormat(dataUrl: string): "PNG" | "JPEG" {
   return /^data:image\/png/i.test(dataUrl) ? "PNG" : "JPEG"
@@ -397,6 +399,31 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
     y += 5
   }
 
+  // Fillable form fields: a shaded box marks where the customer can type
+  // directly in Acrobat, Preview, iOS Files or Chrome.
+  const usedFieldNames = new Set<string>()
+  const field = (name: string, x: number, top: number, w: number, h: number, value = "", multiline = false) => {
+    let fieldName = name.replace(/[^a-zA-Z0-9_]+/g, "_")
+    let n = 2
+    while (usedFieldNames.has(fieldName)) fieldName = `${name}_${n++}`
+    usedFieldNames.add(fieldName)
+    doc.setFillColor(...FIELD_FILL)
+    doc.setDrawColor(...FIELD_BORDER)
+    doc.setLineWidth(0.5)
+    doc.rect(x, top, w, h, "FD")
+    const tf = new AcroFormTextField()
+    tf.fieldName = fieldName
+    tf.x = x
+    tf.y = top
+    tf.width = w
+    tf.height = h
+    tf.fontSize = 9
+    tf.multiline = multiline
+    tf.value = value
+    tf.defaultValue = value
+    doc.addField(tf)
+  }
+
   const heading = (text: string) => {
     ensureSpace(48)
     y += 4
@@ -409,7 +436,11 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
   write("PAYMASTER SERVICE AGREEMENT", { size: 17, bold: true, gap: 2 })
   write(
     `Reference ${reference}  ·  Version ${version}  ·  Effective date ${formatDate(new Date(f.effectiveDate || Date.now()))}`,
-    { size: 9, color: MUTED, gap: 16 },
+    { size: 9, color: MUTED, gap: 4 },
+  )
+  write(
+    "Shaded boxes are fillable: type directly into them in any PDF reader (Adobe Acrobat, Apple Preview, iPhone Files, Chrome), sign, save and return the completed PDF to the Paymaster.",
+    { size: 8.5, color: MUTED, gap: 16 },
   )
 
   // Parties
@@ -438,7 +469,7 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
   write("IN WITNESS WHEREOF, the Parties have executed this Agreement by their duly authorised representatives on the dates set out below.", { gap: 16 })
   const colW = (contentW - 24) / 2
   const sigTop = y
-  const block = (x: number, p: AgreementParty, fallback: string, sig: AgreementImage | null) => {
+  const block = (x: number, p: AgreementParty, fallback: string, sig: AgreementImage | null, prefix: string, clientFillable: boolean) => {
     let by = sigTop
     doc.setFont("helvetica", "bold")
     doc.setFontSize(10)
@@ -460,20 +491,47 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
     doc.setFont("helvetica", "normal")
     doc.setFontSize(9)
     doc.setTextColor(...MUTED)
-    doc.text(`Name: ${p.representative || "____________________"}`, x, by)
-    doc.text(`Title: ${p.representativeTitle || "____________________"}`, x, by + 12)
-    doc.text("Date: ____________________", x, by + 24)
-    doc.text("Place: ____________________", x, by + 36)
+    const labelW = 34
+    const lines: Array<[string, string, string, boolean]> = [
+      ["Name:", "name", p.representative, clientFillable || !p.representative],
+      ["Title:", "title", p.representativeTitle, clientFillable || !p.representativeTitle],
+      ["Date:", "date", "", true],
+      ["Place:", "place", "", true],
+    ]
+    lines.forEach(([label, key, value, fillable], i) => {
+      const ly = by + i * 17
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(9)
+      doc.setTextColor(...MUTED)
+      doc.text(label, x, ly)
+      if (fillable) {
+        field(`${prefix}_${key}`, x + labelW, ly - 10, colW - labelW, 14, value)
+      } else {
+        doc.setTextColor(...INK)
+        doc.text(doc.splitTextToSize(value, colW - labelW)[0] as string, x + labelW, ly)
+      }
+    })
   }
-  block(margin, f.paymaster, "the Paymaster", input.signature)
-  block(margin + colW + 24, f.client, "the Client", null)
-  y = sigTop + 150
+  block(margin, f.paymaster, "the Paymaster", input.signature, "paymaster_signatory", false)
+  block(margin + colW + 24, f.client, "the Client", null, "client_signatory", true)
+  y = sigTop + 170
 
   // Annexes
   const annex = (title: string) => {
     doc.addPage()
     drawLetterhead()
     write(title, { size: 13, bold: true, gap: 10 })
+  }
+  /** A label with a fillable box (prefilled with `value`, still editable). */
+  const fillRow = (label: string, name: string, value = "", height = 16) => {
+    ensureSpace(height + 10)
+    doc.setFont("helvetica", "bold")
+    doc.setFontSize(9.5)
+    doc.setTextColor(...MUTED)
+    const labelLines = doc.splitTextToSize(label, 140) as string[]
+    doc.text(labelLines, margin, y)
+    field(name, margin + 150, y - 11, contentW - 150, height, value, height > 20)
+    y += Math.max(height, labelLines.length * 12) + 8
   }
   const row = (label: string, value: string) => {
     ensureSpace(20)
@@ -516,37 +574,54 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
   write("Fees are exclusive of VAT and bank charges. The Client consents to the deduction of invoiced fees from the Funds only as stated above.", { color: MUTED, size: 9 })
 
   annex("Annex C  —  Authorised Signatories of the Client")
+  write("Client details", { bold: true, gap: 6 })
+  fillRow("Company name", "client_company", f.client.name)
+  fillRow("Registration number", "client_registration", f.client.registration)
+  fillRow("Jurisdiction", "client_jurisdiction", f.client.jurisdiction)
+  fillRow("Registered address", "client_address", f.client.address, 30)
+  fillRow("Email", "client_email", f.client.email)
+  y += 8
   write("Payment Instructions are valid only if signed by the following persons. Any change must be notified in writing in accordance with Article 24.", { gap: 12 })
   for (let s = 1; s <= 3; s++) {
-    ensureSpace(80)
-    write(`Signatory ${s}`, { bold: true, gap: 4 })
-    row("Full name", s === 1 ? f.client.representative : "")
-    row("Position", s === 1 ? f.client.representativeTitle : "")
-    row("Phone (call-back)", "")
-    row("Specimen signature", "")
-    y += 8
+    ensureSpace(150)
+    write(`Signatory ${s}`, { bold: true, gap: 6 })
+    fillRow("Full name", `signatory${s}_name`, s === 1 ? f.client.representative : "")
+    fillRow("Position", `signatory${s}_position`, s === 1 ? f.client.representativeTitle : "")
+    fillRow("Phone (call-back)", `signatory${s}_phone`)
+    fillRow("Email", `signatory${s}_email`)
+    // Specimen signature is signed with the reader's Sign tool, not typed.
+    doc.setFont("helvetica", "bold")
+    doc.setFontSize(9.5)
+    doc.setTextColor(...MUTED)
+    doc.text("Specimen signature", margin, y)
+    doc.setDrawColor(...FIELD_BORDER)
+    doc.setLineWidth(0.5)
+    doc.rect(margin + 150, y - 11, Math.min(220, contentW - 150), 40)
+    y += 46
   }
 
   annex("Annex D  —  Form of Payment Instruction")
   write(`To: ${f.paymaster.name || "the Paymaster"}  ·  Agreement reference: ${reference}`, { gap: 10 })
-  for (const label of [
-    "Instruction number",
-    "Date",
-    "Amount and currency",
-    "Value date",
-    "Beneficiary name",
-    "Beneficiary address",
-    "Beneficiary bank",
-    "IBAN / account number",
-    "BIC / SWIFT",
-    "Payment purpose",
-    "Supporting documents",
-  ]) {
-    row(label, "")
+  const instructionRows: Array<[string, number]> = [
+    ["Instruction number", 16],
+    ["Date", 16],
+    ["Amount and currency", 16],
+    ["Value date", 16],
+    ["Beneficiary name", 16],
+    ["Beneficiary address", 30],
+    ["Beneficiary bank", 16],
+    ["IBAN / account number", 16],
+    ["BIC / SWIFT", 16],
+    ["Payment purpose", 30],
+    ["Supporting documents", 30],
+  ]
+  for (const [label, h] of instructionRows) {
+    fillRow(label, `instruction_${label}`, "", h)
   }
-  y += 10
-  write("We instruct you to execute the above payment from the Paymaster Account in accordance with the Paymaster Service Agreement.", { gap: 30 })
-  write("Signed: ______________________   Name: ______________________   Authorised Signatory", { size: 9 })
+  y += 6
+  write("We instruct you to execute the above payment from the Paymaster Account in accordance with the Paymaster Service Agreement.", { gap: 14 })
+  fillRow("Authorised signatory name", "instruction_signatory_name")
+  fillRow("Signature", "instruction_signature", "", 36)
 
   // Advisory note + footer
   ensureSpace(40)
@@ -563,7 +638,14 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
     doc.setFontSize(8)
     doc.setTextColor(...MUTED)
     doc.text(`${reference}  ·  v${version}  ·  Page ${p} of ${pages}`, margin, pageH - 28)
-    doc.text("Initials: ______  ______", pageW - margin, pageH - 28, { align: "right" })
+    const boxW = 44
+    const right = pageW - margin
+    field(`initials_client_p${p}`, right - boxW, pageH - 39, boxW, 15)
+    field(`initials_paymaster_p${p}`, right - boxW * 2 - 6, pageH - 39, boxW, 15)
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(8)
+    doc.setTextColor(...MUTED)
+    doc.text("Initials:", right - boxW * 2 - 12, pageH - 28, { align: "right" })
   }
 
   const safeName = (f.client.name || "client").replace(/[^a-z0-9]+/gi, "-").slice(0, 40)
