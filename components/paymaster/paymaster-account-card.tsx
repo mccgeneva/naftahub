@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { toast } from "sonner"
-import { Landmark, Loader2, Clock, CheckCircle2 } from "lucide-react"
+import { Landmark, Loader2, Clock, CheckCircle2, Copy, AlertTriangle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -22,6 +22,15 @@ export function PaymasterAccountCard({
   const [currency, setCurrency] = useState<string>("EUR")
   const [purpose, setPurpose] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  async function copyReference(ref: string) {
+    try {
+      await navigator.clipboard.writeText(ref)
+      toast.success("Transfer reference copied")
+    } catch {
+      toast.error("Could not copy. Select the reference and copy it manually.")
+    }
+  }
 
   async function submit() {
     setSubmitting(true)
@@ -65,12 +74,33 @@ export function PaymasterAccountCard({
             <Row label="Bank" value={account.bankName ?? "—"} />
             <Row label="Currency" value={account.currency} />
             <Row label="Account ID" value={account.id} mono />
-            <div className="flex flex-col gap-0.5 border-t border-border pt-3">
-              <dt className="text-xs uppercase tracking-wide text-muted-foreground">Description of the payment</dt>
-              <dd className="whitespace-pre-wrap break-words leading-relaxed text-foreground">
-                {account.purpose?.trim() || "—"}
-              </dd>
-            </div>
+            {account.transferReference && (
+              <div className="flex flex-col gap-2 border-t border-border pt-3">
+                <dt className="text-xs uppercase tracking-wide text-muted-foreground">
+                  Transfer reference — SWIFT field :70:
+                </dt>
+                <dd className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 break-all font-mono text-base font-semibold text-foreground">
+                    {account.transferReference}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-11 shrink-0"
+                    aria-label="Copy transfer reference"
+                    onClick={() => copyReference(account.transferReference!)}
+                  >
+                    <Copy className="size-4" aria-hidden />
+                  </Button>
+                </dd>
+                <p className="flex items-start gap-2 rounded-md bg-amber-500/10 p-2.5 text-xs leading-relaxed text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  Mandatory. Every payer must enter this reference in the payment description (SWIFT :70: /
+                  SEPA remittance information), or the bank will reject the payment.
+                </p>
+              </div>
+            )}
           </dl>
         ) : account?.status === "pending" ? (
           <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm">

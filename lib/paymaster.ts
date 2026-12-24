@@ -21,6 +21,9 @@ export interface PaymasterAccount {
   iban: string | null
   bic: string | null
   bankName: string | null
+  /** Mandatory reference the receiving bank requires in SWIFT field :70:
+   *  (remittance information) on every incoming payment. */
+  transferReference: string | null
   adminNote: string | null
   createdAt: string
   decidedAt: string | null
