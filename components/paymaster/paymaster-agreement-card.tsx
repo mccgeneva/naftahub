@@ -23,10 +23,37 @@ import {
   type PaymasterAgreementForm,
 } from "@/lib/paymaster"
 
+const MAX_IMAGE_SIDE = 1400
+
+// jsPDF cannot decode many real-world files (progressive JPEGs, interlaced or
+// 16-bit PNGs, phone photos), and a failed decode leaves the PDF blank. Redraw
+// every image on a canvas and re-encode it as a plain PNG it always accepts.
 function dataUrlToImage(dataUrl: string): Promise<AgreementImage> {
   return new Promise((resolve, reject) => {
     const img = new Image()
-    img.onload = () => resolve({ dataUrl, width: img.naturalWidth, height: img.naturalHeight })
+    img.crossOrigin = "anonymous"
+    img.onload = () => {
+      const w0 = img.naturalWidth
+      const h0 = img.naturalHeight
+      if (!w0 || !h0) {
+        reject(new Error("The file is not a valid image."))
+        return
+      }
+      const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w0, h0))
+      const width = Math.max(1, Math.round(w0 * scale))
+      const height = Math.max(1, Math.round(h0 * scale))
+      try {
+        const canvas = document.createElement("canvas")
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext("2d")
+        if (!ctx) throw new Error("no canvas")
+        ctx.drawImage(img, 0, 0, width, height)
+        resolve({ dataUrl: canvas.toDataURL("image/png"), width, height })
+      } catch {
+        resolve({ dataUrl, width: w0, height: h0 })
+      }
+    }
     img.onerror = () => reject(new Error("The file is not a valid image."))
     img.src = dataUrl
   })
@@ -109,12 +136,13 @@ export function PaymasterAgreementCard({
 
   async function pickImage(file: File | undefined, kind: "letterhead" | "signature") {
     if (!file) return
-    if (!/^image\/(png|jpe?g)$/i.test(file.type)) {
-      toast.error("Use a PNG or JPEG image.")
+    if (file.type && !/^image\/(png|jpe?g|webp|heic|heif)$/i.test(file.type)) {
+      toast.error("Use a PNG, JPEG, WebP or HEIC image.")
       return
     }
+    let image: AgreementImage
     try {
-      const image = await dataUrlToImage(await readFile(file))
+      image = await dataUrlToImage(await readFile(file))
       if (kind === "letterhead") setLetterhead(image)
       else setSignature(image)
     } catch (err) {
@@ -123,8 +151,8 @@ export function PaymasterAgreementCard({
     }
     setUploading(kind)
     try {
-      const ext = file.type.includes("png") ? "png" : "jpg"
-      const stored = await upload(`paymaster/assets/${kind}-${Date.now()}.${ext}`, file, {
+      const normalized = await (await fetch(image.dataUrl)).blob()
+      const stored = await upload(`paymaster/assets/${kind}-${Date.now()}.png`, normalized, {
         access: "public",
         handleUploadUrl: "/api/paymaster/blob-upload",
         abortSignal: AbortSignal.timeout(60000),
@@ -457,7 +485,7 @@ function ImagePick({
       <input
         id={id}
         type="file"
-        accept="image/png,image/jpeg"
+        accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
         className="sr-only"
         onChange={(e) => {
           onPick(e.target.files?.[0])
