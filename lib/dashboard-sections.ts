@@ -66,6 +66,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   { key: "accounts", label: "Bank Accounts", path: "/dashboard/accounts", group: "Banking" },
   { key: "sub-accounts", label: "Sub-Accounts", path: "/dashboard/sub-accounts", group: "Banking" },
   { key: "equity-saving", label: "Equity Saving", path: "/dashboard/equity-saving", group: "Banking" },
+  { key: "paymaster", label: "Paymaster", path: "/dashboard/paymaster", group: "Banking" },
   { key: "gateway", label: "Payment Gateway", path: "/dashboard/gateway", group: "Banking" },
   { key: "cards", label: "Cards", path: "/dashboard/cards", group: "Banking" },
 

@@ -86,6 +86,7 @@ import { removeMyLedgerEntry } from "@/app/actions/ledger"
 import { usePersistentState } from "@/lib/use-persistent-state"
 import { WatchlistManager, type WatchEntry } from "@/components/trading/watchlist-manager"
 import { CtraderTerminal } from "@/components/trading/ctrader-terminal"
+import { PaymasterEntryCard } from "@/components/paymaster/paymaster-entry-card"
 
 type Signal = "BUY" | "SELL" | "HOLD"
 
@@ -1269,6 +1270,9 @@ export default function TradingPage() {
             <p className="text-sm text-muted-foreground text-pretty">
               Neural Quantum AI trading across commodities, FX, equities, crypto &amp; indices.
             </p>
+            <div className="mt-2 max-w-md">
+              <PaymasterEntryCard />
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <a
                 href="https://v0-nqai-political-volatility-agent.vercel.app"

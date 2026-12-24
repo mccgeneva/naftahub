@@ -161,6 +161,8 @@ import { InstrumentExitManager } from "@/components/admin/instrument-exit-manage
 import { listCreditableIncomingSwiftAdmin } from "@/app/actions/incoming-swift"
 import { EquityReleaseManager } from "@/components/admin/equity-release-manager"
 import { countPendingEquityReleasesAdmin } from "@/app/actions/equity-savings"
+import { PaymasterManager } from "@/components/admin/paymaster-manager"
+import { adminCountPendingPaymaster } from "@/app/actions/paymaster"
 import { AdminReconciliationSection } from "@/components/dashboard/admin-reconciliation-section"
 import { TreasuryManager } from "@/components/admin/treasury-manager"
 import { UserManager } from "@/components/admin/user-manager"
@@ -617,6 +619,19 @@ export default function AdminPage() {
 
   // Equity-release requests awaiting an administrator decision — surfaced on the
   // command center so an equity release request is never invisible.
+  const [pendingPaymasterCount, setPendingPaymasterCount] = useState(0)
+  useEffect(() => {
+    if (!unlocked) return
+    let cancelled = false
+    adminCountPendingPaymaster(ADMIN_PASSCODE)
+      .then((n) => {
+        if (!cancelled) setPendingPaymasterCount(n)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [unlocked, activeView])
   const [pendingEquityReleaseCount, setPendingEquityReleaseCount] = useState(0)
   useEffect(() => {
     if (!unlocked) return
@@ -2454,6 +2469,7 @@ export default function AdminPage() {
     { id: "section-swiftrouting", view: "swiftrouting", label: "SWIFT Routing", count: pendingSwiftRoutingCount, icon: Send },
     { id: "section-incomingswift", view: "incomingswift", label: "Incoming SWIFT", count: pendingIncomingSwiftCount, icon: Inbox },
     { id: "section-equityrelease", view: "equityrelease", label: "Equity Releases", count: pendingEquityReleaseCount, icon: PiggyBank },
+    { id: "section-paymaster", view: "paymaster", label: "Paymaster Accounts", count: pendingPaymasterCount, icon: Landmark },
     { id: "section-subaccounts", view: "subaccounts", label: "Sub-Account Requests", count: pendingSubAccountCount, icon: Layers },
     { id: "section-membership", view: "membership", label: "Membership Upgrades", count: pendingMembershipCount, icon: Award },
     { id: "section-payments", view: "approvals", kind: "payment", label: "Outgoing Payments", count: (dbPending.payment ?? 0) + paymentsAwaitingDelivery, icon: ArrowUpRight },
@@ -2563,6 +2579,7 @@ export default function AdminPage() {
         { id: "swiftrouting", label: "SWIFT Routing", description: "Review client SWIFT messages and route them to the chosen beneficiary.", icon: Send, count: pendingSwiftRoutingCount },
         { id: "incomingswift", label: "Incoming SWIFT", description: "Verify customer-uploaded SWIFT printouts (e.g. MT760 blocked-funds guarantees) and matched inbound messages, then credit or book them.", icon: Inbox, count: pendingIncomingSwiftCount },
     { id: "instrumentexit", label: "Instrument Exit Requests", description: "Clients requesting to settle out (exit) a bank instrument. Apply a cashback % to the settlement cost, then confirm.", icon: DoorOpen, count: instrumentExitRequests },
+    { id: "paymaster", label: "Paymaster", description: "Approve Paymaster accounts, set the customer fee revenue share, and review generated service agreements.", icon: Landmark, count: pendingPaymasterCount },
     { id: "equityrelease", label: "Equity Releases", description: "Review customer requests to release blocked equity. Negotiate the amount, terms and timing, then approve (now or scheduled) or decline.", icon: PiggyBank, count: pendingEquityReleaseCount },
         { id: "reconciliation", label: "Reconciliation", description: "Automated payment reconciliation engine.", icon: Repeat, count: 0 },
         { id: "treasury", label: "Treasury Services", description: "Security deposits and 1:10 leverage.", icon: Landmark, count: 0 },
@@ -5628,6 +5645,8 @@ export default function AdminPage() {
             <InstrumentExitManager />
           </div>
         )}
+
+        {activeView === "paymaster" && <PaymasterManager />}
 
         {activeView === "equityrelease" && (
           <div className="space-y-6">

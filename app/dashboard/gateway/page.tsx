@@ -68,6 +68,7 @@ import { getGatewayConfig, type GatewayConfig } from "@/app/actions/gateway-conf
 import { requestGatewayAccountWithFee, closeGatewayAccountWithFee } from "@/app/actions/gateway"
 import { getPartnerBankDirectory } from "@/app/actions/gateway-banks"
 import { GATEWAY_ACCOUNT_FEE, GATEWAY_TERMINATION_FEE } from "@/lib/gateway-catalog"
+import { PaymasterEntryCard } from "@/components/paymaster/paymaster-entry-card"
 
 const typeIcons: Record<GatewayAccountType, typeof Building2> = {
   virtual_iban: Landmark,
@@ -382,6 +383,9 @@ export default function GatewayPage() {
               Apply for dedicated collection, multi-currency and virtual IBAN accounts routed through MCC
               Capital&apos;s principal partner banks. Incoming funds are reconciled into your Master Account.
             </p>
+            <div className="mt-3 max-w-md">
+              <PaymasterEntryCard />
+            </div>
           </div>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
