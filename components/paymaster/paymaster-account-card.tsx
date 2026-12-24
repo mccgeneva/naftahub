@@ -65,6 +65,12 @@ export function PaymasterAccountCard({
             <Row label="Bank" value={account.bankName ?? "—"} />
             <Row label="Currency" value={account.currency} />
             <Row label="Account ID" value={account.id} mono />
+            <div className="flex flex-col gap-0.5 border-t border-border pt-3">
+              <dt className="text-xs uppercase tracking-wide text-muted-foreground">Description of the payment</dt>
+              <dd className="whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                {account.purpose?.trim() || "—"}
+              </dd>
+            </div>
           </dl>
         ) : account?.status === "pending" ? (
           <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm">

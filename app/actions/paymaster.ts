@@ -250,6 +250,7 @@ function sanitizeForm(f: PaymasterAgreementForm): PaymasterAgreementForm {
     termMonths: Number.isFinite(term) && term >= 1 && term <= 120 ? term : 12,
     noticeDays: Number.isFinite(notice) && notice >= 1 && notice <= 365 ? notice : 30,
     services: clip(f.services, 2000),
+    paymentDescription: clip(f.paymentDescription ?? "", 2000),
     feeTerms: clip(f.feeTerms, 3000),
     liabilityCap: clip(f.liabilityCap, 300),
     governingLaw: clip(f.governingLaw, 120),

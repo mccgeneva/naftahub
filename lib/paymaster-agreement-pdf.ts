@@ -16,7 +16,7 @@ export interface PaymasterAgreementInput {
   reference?: string
   version?: number
   form: PaymasterAgreementForm
-  account: { iban: string; bic: string; bankName: string; currency: string } | null
+  account: { iban: string; bic: string; bankName: string; currency: string; purpose?: string | null } | null
   letterhead: AgreementImage | null
   signature: AgreementImage | null
 }
@@ -45,6 +45,11 @@ function partyLine(p: AgreementParty, fallback: string): string {
       : "",
   ].filter(Boolean)
   return parts.join(", ")
+}
+
+function paymentDescriptionText(fromForm: string | undefined, fromAccount: string | null | undefined): string {
+  const text = (fromForm ?? "").trim() || (fromAccount ?? "").trim()
+  return text || "as set out in each Payment Instruction issued under this Agreement"
 }
 
 function articles(i: PaymasterAgreementInput): Article[] {
@@ -91,6 +96,7 @@ function articles(i: PaymasterAgreementInput): Article[] {
       clauses: [
         `The Client appoints ${pm} as its paymaster, and the Paymaster accepts that appointment, on the terms of this Agreement.`,
         `The Services consist of ${services}, in each case strictly in accordance with Payment Instructions and this Agreement.`,
+        `Description of the payment: ${paymentDescriptionText(f.paymentDescription, i.account?.purpose ?? null)}. The Paymaster shall not receive or disburse Funds for any other purpose without the prior written agreement of both Parties.`,
         "The Paymaster acts as an administrative agent of the Client in respect of the Funds only. The Paymaster does not provide investment, legal, tax or financial advice, does not guarantee the performance of any underlying transaction, and is not responsible for the commercial merits of any transaction for which the Funds are used.",
         "The Paymaster is not obliged to take any action that is not expressly set out in this Agreement or in a valid Payment Instruction.",
       ],
@@ -482,7 +488,9 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
     row("IBAN", input.account.iban)
     row("BIC / SWIFT", input.account.bic)
     row("Currency", input.account.currency)
+    row("Description of the payment", paymentDescriptionText(f.paymentDescription, input.account.purpose))
   } else {
+    row("Description of the payment", paymentDescriptionText(f.paymentDescription, null))
     write("The Paymaster Account details will be notified to the Client in writing by the Paymaster before the first receipt of Funds.", { gap: 8 })
   }
   write("The Paymaster Account is used exclusively for the Services. Funds are not to be sent to any other account in the Paymaster's name.", { color: MUTED, size: 9 })

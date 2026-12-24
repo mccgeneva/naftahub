@@ -48,6 +48,9 @@ export interface PaymasterAgreementForm {
   termMonths: number
   noticeDays: number
   services: string
+  /** Description of the payment(s) the Paymaster will handle — the
+   *  underlying transaction and payment purpose. */
+  paymentDescription?: string
   feeTerms: string
   liabilityCap: string
   governingLaw: string
@@ -75,6 +78,7 @@ export function emptyAgreementForm(paymaster?: Partial<AgreementParty>): Paymast
     termMonths: 12,
     noticeDays: 30,
     services: "",
+    paymentDescription: "",
     feeTerms: "",
     liabilityCap: "",
     governingLaw: "Switzerland",

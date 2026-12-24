@@ -223,6 +223,13 @@ export function PaymasterAgreementCard({
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-sm font-medium text-foreground">Scope and fees</legend>
           <TextArea
+            id="ag-payment-description"
+            label="Description of the payment"
+            value={form.paymentDescription ?? ""}
+            onChange={(v) => set("paymentDescription", v)}
+            placeholder="e.g. Payment for 50,000 MT EN590 10ppm diesel, CIF Rotterdam, under SPA ref. MCC/2026/014 — buyer to seller, paid by SWIFT MT103 after SGS inspection"
+          />
+          <TextArea
             id="ag-services"
             label="Services (optional)"
             value={form.services}
