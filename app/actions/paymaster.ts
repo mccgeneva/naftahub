@@ -14,6 +14,9 @@ import { generateIban } from "@/lib/iban"
 import {
   countPendingPaymasterAccounts,
   decidePaymasterAccount,
+  deletePaymasterAgreement,
+  getPaymasterAgreementForOwner,
+  updatePaymasterAgreement,
   getLivePaymasterAccount,
   getPaymasterAccountById,
   getPaymasterShareRate,
@@ -29,6 +32,8 @@ import {
   isPaymasterFeeCategory,
   type PaymasterAccount,
   type PaymasterAgreement,
+  type PaymasterAgreementForm,
+  type AgreementParty,
   type PaymasterCustomerBenefit,
   type PaymasterOverview,
 } from "@/lib/paymaster"
@@ -220,27 +225,91 @@ export async function claimPaymasterBenefit(): Promise<Result<{ amountEur: numbe
   return { ok: true, amountEur: claimable }
 }
 
-export async function recordPaymasterAgreement(input: {
+const httpsOrNull = (v: unknown) => (typeof v === "string" && v.startsWith("https://") ? v.slice(0, 1000) : null)
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "")
+
+function sanitizeParty(p: Partial<AgreementParty> | undefined): AgreementParty {
+  return {
+    name: clip(p?.name, 200),
+    representative: clip(p?.representative, 200),
+    representativeTitle: clip(p?.representativeTitle, 120),
+    registration: clip(p?.registration, 120),
+    jurisdiction: clip(p?.jurisdiction, 120),
+    address: clip(p?.address, 500),
+    email: clip(p?.email, 200),
+  }
+}
+
+function sanitizeForm(f: PaymasterAgreementForm): PaymasterAgreementForm {
+  const term = Math.round(Number(f.termMonths))
+  const notice = Math.round(Number(f.noticeDays))
+  return {
+    paymaster: sanitizeParty(f.paymaster),
+    client: sanitizeParty(f.client),
+    effectiveDate: /^\d{4}-\d{2}-\d{2}$/.test(f.effectiveDate) ? f.effectiveDate : new Date().toISOString().slice(0, 10),
+    termMonths: Number.isFinite(term) && term >= 1 && term <= 120 ? term : 12,
+    noticeDays: Number.isFinite(notice) && notice >= 1 && notice <= 365 ? notice : 30,
+    services: clip(f.services, 2000),
+    feeTerms: clip(f.feeTerms, 3000),
+    liabilityCap: clip(f.liabilityCap, 300),
+    governingLaw: clip(f.governingLaw, 120),
+    disputeResolution: f.disputeResolution === "courts" ? "courts" : "arbitration",
+    disputeSeat: clip(f.disputeSeat, 120),
+    letterheadUrl: httpsOrNull(f.letterheadUrl),
+    signatureUrl: httpsOrNull(f.signatureUrl),
+  }
+}
+
+/** Creates a new agreement, or saves a revision (new version) of an existing
+ *  one the caller owns. The full form is stored so it can be edited later. */
+export async function saveMyPaymasterAgreement(input: {
+  agreementId?: string | null
   reference: string
   title: string
-  counterpartyName: string
-  counterpartyEmail: string
-  counterpartyAddress: string
   pdfUrl: string | null
+  form: PaymasterAgreementForm
 }): Promise<Result<{ agreement: PaymasterAgreement }>> {
   const ctx = await requireEligibleSession()
   if ("error" in ctx) return { ok: false, error: ctx.error ?? "Not eligible for Paymaster." }
+  const form = sanitizeForm(input.form)
+  if (!form.paymaster.name || !form.client.name) {
+    return { ok: false, error: "Both party names are required." }
+  }
+  const pdfUrl = httpsOrNull(input.pdfUrl)
+  const title = clip(input.title, 200) || "Paymaster Service Agreement"
+
+  if (input.agreementId) {
+    const existing = await getPaymasterAgreementForOwner(input.agreementId, ctx.ownerId)
+    if (!existing) return { ok: false, error: "Agreement not found." }
+    const agreement = await updatePaymasterAgreement(existing.id, ctx.ownerId, {
+      title,
+      counterpartyName: form.client.name,
+      counterpartyEmail: form.client.email,
+      counterpartyAddress: form.client.address,
+      pdfUrl,
+      formData: form,
+    })
+    if (!agreement) return { ok: false, error: "The agreement could not be updated." }
+    await logActivity({
+      action: "Revised Paymaster service agreement",
+      category: "Paymaster",
+      details: { agreementId: agreement.id, reference: agreement.reference, version: agreement.version },
+    })
+    return { ok: true, agreement }
+  }
+
   const agreement = await insertPaymasterAgreement({
     id: genId("PMG"),
     userId: ctx.session.id,
     ownerId: ctx.ownerId,
     holderLabel: ctx.holderLabel,
-    reference: input.reference.slice(0, 80),
-    title: input.title.slice(0, 200),
-    counterpartyName: input.counterpartyName.slice(0, 200),
-    counterpartyEmail: input.counterpartyEmail.slice(0, 200),
-    counterpartyAddress: input.counterpartyAddress.slice(0, 500),
-    pdfUrl: input.pdfUrl && input.pdfUrl.startsWith("https://") ? input.pdfUrl : null,
+    reference: clip(input.reference, 80),
+    title,
+    counterpartyName: form.client.name,
+    counterpartyEmail: form.client.email,
+    counterpartyAddress: form.client.address,
+    pdfUrl,
+    formData: form,
   })
   await logActivity({
     action: "Generated Paymaster service agreement",
@@ -248,6 +317,15 @@ export async function recordPaymasterAgreement(input: {
     details: { agreementId: agreement.id, reference: agreement.reference, counterparty: agreement.counterpartyName },
   })
   return { ok: true, agreement }
+}
+
+export async function deleteMyPaymasterAgreement(agreementId: string): Promise<Result> {
+  const ctx = await requireEligibleSession()
+  if ("error" in ctx) return { ok: false, error: ctx.error ?? "Not eligible for Paymaster." }
+  const removed = await deletePaymasterAgreement(agreementId, ctx.ownerId)
+  if (!removed) return { ok: false, error: "Agreement not found." }
+  await logActivity({ action: "Deleted Paymaster service agreement", category: "Paymaster", details: { agreementId } })
+  return { ok: true }
 }
 
 // ---------------------------------------------------------------------------

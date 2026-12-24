@@ -5,6 +5,7 @@ import {
   type PaymasterAccount,
   type PaymasterAccountStatus,
   type PaymasterAgreement,
+  type PaymasterAgreementForm,
 } from "@/lib/paymaster"
 
 let ensured = false
@@ -46,6 +47,9 @@ async function ensureTables(): Promise<void> {
      )`,
   )
   await query(`CREATE INDEX IF NOT EXISTS paymaster_agreements_owner_idx ON paymaster_agreements (owner_id)`)
+  await query(`ALTER TABLE paymaster_agreements ADD COLUMN IF NOT EXISTS form_data jsonb`)
+  await query(`ALTER TABLE paymaster_agreements ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`)
+  await query(`ALTER TABLE paymaster_agreements ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()`)
   await query(
     `CREATE TABLE IF NOT EXISTS paymaster_config (
        id          text PRIMARY KEY,
@@ -88,7 +92,10 @@ function rowToAgreement(r: Record<string, unknown>): PaymasterAgreement {
     counterpartyEmail: String(r.counterparty_email ?? ""),
     counterpartyAddress: String(r.counterparty_address ?? ""),
     pdfUrl: (r.pdf_url as string) ?? null,
+    formData: (r.form_data as PaymasterAgreementForm | null) ?? null,
+    version: Number(r.version ?? 1),
     createdAt: iso(r.created_at) ?? new Date().toISOString(),
+    updatedAt: iso(r.updated_at) ?? iso(r.created_at) ?? new Date().toISOString(),
   }
 }
 
@@ -189,12 +196,13 @@ export async function insertPaymasterAgreement(a: {
   counterpartyEmail: string
   counterpartyAddress: string
   pdfUrl: string | null
+  formData: PaymasterAgreementForm | null
 }): Promise<PaymasterAgreement> {
   await ensureTables()
   const { rows } = await query(
     `INSERT INTO paymaster_agreements
-       (id, user_id, owner_id, holder_label, reference, title, counterparty_name, counterparty_email, counterparty_address, pdf_url)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+       (id, user_id, owner_id, holder_label, reference, title, counterparty_name, counterparty_email, counterparty_address, pdf_url, form_data)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [
       a.id,
       a.userId,
@@ -206,9 +214,55 @@ export async function insertPaymasterAgreement(a: {
       a.counterpartyEmail,
       a.counterpartyAddress,
       a.pdfUrl,
+      a.formData ? JSON.stringify(a.formData) : null,
     ],
   )
   return rowToAgreement(rows[0])
+}
+
+export async function getPaymasterAgreementForOwner(id: string, ownerId: string): Promise<PaymasterAgreement | null> {
+  await ensureTables()
+  const { rows } = await query(`SELECT * FROM paymaster_agreements WHERE id = $1 AND owner_id = $2`, [id, ownerId])
+  return rows[0] ? rowToAgreement(rows[0]) : null
+}
+
+/** Saves a revised agreement in place and bumps its version. Owner-scoped. */
+export async function updatePaymasterAgreement(
+  id: string,
+  ownerId: string,
+  a: {
+    title: string
+    counterpartyName: string
+    counterpartyEmail: string
+    counterpartyAddress: string
+    pdfUrl: string | null
+    formData: PaymasterAgreementForm
+  },
+): Promise<PaymasterAgreement | null> {
+  await ensureTables()
+  const { rows } = await query(
+    `UPDATE paymaster_agreements SET
+       title = $3, counterparty_name = $4, counterparty_email = $5, counterparty_address = $6,
+       pdf_url = COALESCE($7, pdf_url), form_data = $8, version = version + 1, updated_at = now()
+     WHERE id = $1 AND owner_id = $2 RETURNING *`,
+    [
+      id,
+      ownerId,
+      a.title,
+      a.counterpartyName,
+      a.counterpartyEmail,
+      a.counterpartyAddress,
+      a.pdfUrl,
+      JSON.stringify(a.formData),
+    ],
+  )
+  return rows[0] ? rowToAgreement(rows[0]) : null
+}
+
+export async function deletePaymasterAgreement(id: string, ownerId: string): Promise<boolean> {
+  await ensureTables()
+  const { rowCount } = await query(`DELETE FROM paymaster_agreements WHERE id = $1 AND owner_id = $2`, [id, ownerId])
+  return (rowCount ?? 0) > 0
 }
 
 export async function listPaymasterAgreementsForOwner(ownerId: string): Promise<PaymasterAgreement[]> {

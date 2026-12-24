@@ -16,8 +16,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         const session = await resolveCurrentSession()
         if (!session) throw new Error("Unauthorized")
         if (!pathname.startsWith("paymaster/")) throw new Error("Invalid upload path")
+        // Letterhead and signature images are kept so a saved agreement can be
+        // reopened and regenerated with the same branding.
+        const isAsset = pathname.startsWith("paymaster/assets/")
         return {
-          allowedContentTypes: ["application/pdf"],
+          allowedContentTypes: isAsset ? ["image/png", "image/jpeg"] : ["application/pdf"],
           maximumSizeInBytes: 15 * 1024 * 1024,
           addRandomSuffix: true,
         }
