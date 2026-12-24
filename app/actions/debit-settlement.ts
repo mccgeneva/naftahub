@@ -1,6 +1,6 @@
 "use server"
 
-import { resolveCurrentSession, resolveDataOwnerIdFor } from "@/lib/session-user"
+import { resolveCurrentSession, resolveDataOwnerIdFor, resolveFinancialMemberIds } from "@/lib/session-user"
 import {
   getApprovalById,
   listApprovalsForUser,
@@ -34,7 +34,7 @@ import type { ProjectFundingRequest } from "@/lib/project-funding-store"
 import type { MonetizationRequest } from "@/lib/monetization-requests-store"
 import type { LeverageRequest } from "@/lib/leverage-requests-store"
 import type { TreasuryAccount, TreasuryTransaction } from "@/lib/treasury-store"
-import { treasuryFinancingTxns } from "@/lib/treasury-financing"
+import { pickAuthoritativeTreasuryFinancing, treasuryFinancingTxns } from "@/lib/treasury-financing"
 import type { InternalLoanRecordLike } from "@/lib/internal-loan"
 import { isLiveRequest } from "@/lib/live-request"
 
@@ -95,6 +95,8 @@ interface ResolvedFacility {
   ledgerOwnerId: string
   /** All four products for the account, for the pure engine. */
   facilities: OwnerFacilities
+  /** Treasury only: the pool member whose row holds the shared deposit. */
+  treasuryUserId?: string
   /** The DB approval id (funding / monetization / leverage), if applicable. */
   approvalId?: string
 }
@@ -131,6 +133,41 @@ async function readTreasuryAccount(accountId: string): Promise<TreasuryAccount |
 }
 
 /**
+ * A Master and its Sub/Joint members share ONE security deposit, stored on a single
+ * member's row. Resolve that same authoritative row the Debits/Treasury pages show,
+ * so a joint member can settle the pool's financing.
+ */
+async function readPoolTreasuryAccount(
+  accountId: string,
+): Promise<{ account: TreasuryAccount | null; treasuryUserId: string }> {
+  try {
+    const memberIds = Array.from(new Set([accountId, ...(await resolveFinancialMemberIds(accountId))]))
+    if (memberIds.length <= 1) return { account: await readTreasuryAccount(accountId), treasuryUserId: accountId }
+    const candidates: { userId: string; account: TreasuryAccount }[] = []
+    for (const id of memberIds) {
+      const account = await readTreasuryAccount(id)
+      if (account) candidates.push({ userId: id, account })
+    }
+    const ownerUserId = await resolveDataOwnerIdFor(accountId)
+    const chosen = pickAuthoritativeTreasuryFinancing(
+      candidates.map((c) => ({
+        userId: c.userId,
+        status: c.account.status,
+        financedAmount: c.account.financedAmount,
+        securedAt: c.account.securedAt,
+        establishedAt: c.account.establishedAt,
+      })),
+      ownerUserId,
+    )
+    const winner = chosen ? candidates.find((c) => c.userId === chosen.userId) : undefined
+    if (winner) return { account: winner.account, treasuryUserId: winner.userId }
+  } catch {
+    // fall through to the account's own row
+  }
+  return { account: await readTreasuryAccount(accountId), treasuryUserId: accountId }
+}
+
+/**
  * Resolve one facility (by kind + id) to its owning account, the ledger owner,
  * and the full four-product record bundle — all read authoritatively from the
  * database and ownership-checked against the signed-in session.
@@ -148,12 +185,12 @@ async function resolveFacility(
   const empty: OwnerFacilities = { funding: [], monetization: [], leverage: [], treasury: null, internalLoans: [] }
 
   if (kind === "treasury") {
-    const treasury = await readTreasuryAccount(accountId)
+    const { account: treasury, treasuryUserId } = await readPoolTreasuryAccount(accountId)
     const txn = treasuryFinancingTxns(treasury).find((t) => t.id === facilityId)
     if (!treasury || !txn) return { ok: false, error: "This financing could not be found." }
     return {
       ok: true,
-      resolved: { accountId, ledgerOwnerId, facilities: { ...empty, treasury } },
+      resolved: { accountId, ledgerOwnerId, facilities: { ...empty, treasury }, treasuryUserId },
     }
   }
 
@@ -837,15 +874,16 @@ async function persistClosure(
   try {
     if (kind === "treasury") {
       const settledAt = (patch.settledAt as string) ?? new Date().toISOString()
+      const treasuryUserId = resolved.treasuryUserId ?? resolved.accountId
       const { rows } = await query(`SELECT transactions FROM treasury_accounts WHERE user_id = $1`, [
-        resolved.accountId,
+        treasuryUserId,
       ])
       if (rows.length === 0) return { ok: false, error: "This financing could not be found." }
       const txns = Array.isArray(rows[0].transactions) ? (rows[0].transactions as TreasuryTransaction[]) : []
       const next = txns.map((t) => (t.id === facilityId ? { ...t, settledAt } : t))
       const upd = await query(
         `UPDATE treasury_accounts SET transactions = $2::jsonb, updated_at = $3 WHERE user_id = $1`,
-        [resolved.accountId, JSON.stringify(next), new Date().toISOString()],
+        [treasuryUserId, JSON.stringify(next), new Date().toISOString()],
       )
       if ((upd.rowCount ?? 0) === 0) return { ok: false, error: "The termination could not be saved. Please try again." }
       return { ok: true }
