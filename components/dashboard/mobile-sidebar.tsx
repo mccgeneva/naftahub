@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { SheetClose } from "@/components/ui/sheet"
 import { useIsAdmin } from "@/lib/use-current-user"
+import { useTierCapabilities } from "@/lib/use-tier-capabilities"
 
 type NavItem = {
   title: string
@@ -52,6 +53,8 @@ type NavItem = {
   logo?: string
   /** Only rendered for authorized administrators. */
   adminOnly?: boolean
+  /** Hidden from Visitor accounts (PRO / Avant-garde only). */
+  proOnly?: boolean
 }
 
 type NavGroup = {
@@ -75,6 +78,7 @@ const navGroups: NavGroup[] = [
       { title: "Bank Accounts", href: "/dashboard/accounts", icon: Building2 },
       { title: "Sub-Accounts", href: "/dashboard/sub-accounts", icon: Layers, badge: "PRO" },
       { title: "Equity Saving", href: "/dashboard/equity-saving", icon: PiggyBank, badge: "Trust+" },
+      { title: "Paymaster", href: "/dashboard/paymaster", icon: Landmark, proOnly: true },
       { title: "Payment Gateway", href: "/dashboard/gateway", icon: Globe, badge: "IBAN" },
       { title: "Cards", href: "/dashboard/cards", icon: CreditCard },
     ],
@@ -126,13 +130,14 @@ const navGroups: NavGroup[] = [
 export function MobileSidebar() {
   const pathname = usePathname()
   const isAdmin = useIsAdmin()
+  const { isVisitor } = useTierCapabilities()
 
   // Hide admin-only destinations (e.g. Administrator) from non-admins. UX filter
   // only — the admin routes are independently gated on the server.
   const visibleNavGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.adminOnly || isAdmin),
+      items: group.items.filter((item) => (!item.adminOnly || isAdmin) && (!item.proOnly || !isVisitor)),
     }))
     .filter((group) => group.items.length > 0)
 
