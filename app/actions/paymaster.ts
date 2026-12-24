@@ -14,6 +14,7 @@ import { generateIban } from "@/lib/iban"
 import {
   countPendingPaymasterAccounts,
   decidePaymasterAccount,
+  setPaymasterTransferReference,
   deletePaymasterAgreement,
   getPaymasterAgreementForOwner,
   updatePaymasterAgreement,
@@ -367,10 +368,60 @@ export async function adminSetPaymasterShare(passcode: string, rate: number): Pr
   return { ok: true }
 }
 
+/** SWIFT :70: allows 4 lines x 35 chars of the SWIFT X character set. */
+function cleanTransferReference(raw: string | undefined | null): string {
+  return (raw ?? "")
+    .replace(/[^A-Za-z0-9 /\-?:().,'+]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140)
+}
+
+export async function adminSetPaymasterTransferReference(
+  passcode: string,
+  id: string,
+  reference: string,
+): Promise<Result<{ account: PaymasterAccount }>> {
+  const err = await adminGate(passcode)
+  if (err) return { ok: false, error: err }
+  const existing = await getPaymasterAccountById(id)
+  if (!existing) return { ok: false, error: "Paymaster account not found." }
+  const clean = cleanTransferReference(reference)
+  const account = await setPaymasterTransferReference(id, clean || null)
+  if (!account) return { ok: false, error: "Could not update the transfer reference." }
+  if (clean && existing.status === "active" && clean !== existing.transferReference) {
+    try {
+      await insertNotification({
+        userId: account.userId,
+        tone: "warning",
+        title: "Paymaster transfer reference updated",
+        body: `Every payment to your Paymaster account must now carry the reference ${clean} in SWIFT field :70:, otherwise the bank may reject it.`,
+        href: "/dashboard/paymaster",
+      })
+    } catch {
+      // best-effort
+    }
+  }
+  await logActivity({
+    action: "Paymaster transfer reference set",
+    category: "Administration / Paymaster",
+    details: { accountId: id, reference: clean || "(cleared)" },
+  })
+  return { ok: true, account }
+}
+
 export async function adminDecidePaymasterAccount(
   passcode: string,
   id: string,
-  input: { approve: boolean; close?: boolean; iban?: string; bic?: string; bankName?: string; note?: string },
+  input: {
+    approve: boolean
+    close?: boolean
+    iban?: string
+    bic?: string
+    bankName?: string
+    transferReference?: string
+    note?: string
+  },
 ): Promise<Result<{ account: PaymasterAccount }>> {
   const err = await adminGate(passcode)
   if (err) return { ok: false, error: err }
@@ -403,7 +454,15 @@ export async function adminDecidePaymasterAccount(
     }
   }
 
-  const account = await decidePaymasterAccount(id, { status, iban, bic, bankName, note: input.note?.trim() || undefined })
+  const transferReference = cleanTransferReference(input.transferReference) || undefined
+  const account = await decidePaymasterAccount(id, {
+    status,
+    iban,
+    bic,
+    bankName,
+    transferReference,
+    note: input.note?.trim() || undefined,
+  })
   if (!account) return { ok: false, error: "Could not update the account." }
 
   const titles = {
@@ -413,7 +472,11 @@ export async function adminDecidePaymasterAccount(
   } as const
   const body =
     status === "active"
-      ? `Your ${account.currency} Paymaster account is active. IBAN ${account.iban ?? ""}.`
+      ? `Your ${account.currency} Paymaster account is active. IBAN ${account.iban ?? ""}.${
+          account.transferReference
+            ? ` Every payment to it must carry the transfer reference ${account.transferReference} (SWIFT field :70:).`
+            : ""
+        }`
       : status === "rejected"
         ? `Your Paymaster account request was declined.${input.note ? ` ${input.note}` : ""}`
         : "Your Paymaster account has been closed by the administrator."

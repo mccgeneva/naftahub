@@ -160,7 +160,14 @@ export function PaymasterAgreementCard({
         form,
         account:
           account?.status === "active" && account.iban
-            ? { iban: account.iban, bic: account.bic ?? "", bankName: account.bankName ?? "", currency: account.currency }
+            ? {
+                iban: account.iban,
+                bic: account.bic ?? "",
+                bankName: account.bankName ?? "",
+                currency: account.currency,
+                purpose: account.purpose,
+                transferReference: account.transferReference,
+              }
             : null,
         letterhead,
         signature,

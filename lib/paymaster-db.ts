@@ -31,6 +31,7 @@ async function ensureTables(): Promise<void> {
      )`,
   )
   await query(`CREATE INDEX IF NOT EXISTS paymaster_accounts_owner_idx ON paymaster_accounts (owner_id)`)
+  await query(`ALTER TABLE paymaster_accounts ADD COLUMN IF NOT EXISTS transfer_reference text`)
   await query(
     `CREATE TABLE IF NOT EXISTS paymaster_agreements (
        id                   text PRIMARY KEY,
@@ -74,6 +75,7 @@ function rowToAccount(r: Record<string, unknown>): PaymasterAccount {
     iban: (r.iban as string) ?? null,
     bic: (r.bic as string) ?? null,
     bankName: (r.bank_name as string) ?? null,
+    transferReference: (r.transfer_reference as string) || null,
     adminNote: (r.admin_note as string) ?? null,
     createdAt: iso(r.created_at) ?? new Date().toISOString(),
     decidedAt: iso(r.decided_at),
@@ -155,7 +157,14 @@ export async function insertPaymasterAccount(a: {
 
 export async function decidePaymasterAccount(
   id: string,
-  decision: { status: "active" | "rejected" | "closed"; iban?: string; bic?: string; bankName?: string; note?: string },
+  decision: {
+    status: "active" | "rejected" | "closed"
+    iban?: string
+    bic?: string
+    bankName?: string
+    transferReference?: string
+    note?: string
+  },
 ): Promise<PaymasterAccount | null> {
   await ensureTables()
   const { rows } = await query(
@@ -165,11 +174,30 @@ export async function decidePaymasterAccount(
        bic = COALESCE($4, bic),
        bank_name = COALESCE($5, bank_name),
        admin_note = COALESCE($6, admin_note),
+       transfer_reference = COALESCE($7, transfer_reference),
        decided_at = now(),
        activated_at = CASE WHEN $2 = 'active' THEN COALESCE(activated_at, now()) ELSE activated_at END
      WHERE id = $1 RETURNING *`,
-    [id, decision.status, decision.iban ?? null, decision.bic ?? null, decision.bankName ?? null, decision.note ?? null],
+    [
+      id,
+      decision.status,
+      decision.iban ?? null,
+      decision.bic ?? null,
+      decision.bankName ?? null,
+      decision.note ?? null,
+      decision.transferReference ?? null,
+    ],
   )
+  return rows[0] ? rowToAccount(rows[0]) : null
+}
+
+/** Set or clear the mandatory SWIFT :70: transfer reference on an account. */
+export async function setPaymasterTransferReference(id: string, reference: string | null): Promise<PaymasterAccount | null> {
+  await ensureTables()
+  const { rows } = await query(`UPDATE paymaster_accounts SET transfer_reference = $2 WHERE id = $1 RETURNING *`, [
+    id,
+    reference,
+  ])
   return rows[0] ? rowToAccount(rows[0]) : null
 }
 

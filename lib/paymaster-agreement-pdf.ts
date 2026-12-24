@@ -16,7 +16,14 @@ export interface PaymasterAgreementInput {
   reference?: string
   version?: number
   form: PaymasterAgreementForm
-  account: { iban: string; bic: string; bankName: string; currency: string; purpose?: string | null } | null
+  account: {
+    iban: string
+    bic: string
+    bankName: string
+    currency: string
+    purpose?: string | null
+    transferReference?: string | null
+  } | null
   letterhead: AgreementImage | null
   signature: AgreementImage | null
 }
@@ -488,7 +495,16 @@ export function generatePaymasterAgreementPdf(input: PaymasterAgreementInput): G
     row("IBAN", input.account.iban)
     row("BIC / SWIFT", input.account.bic)
     row("Currency", input.account.currency)
+    if (input.account.transferReference) {
+      row("Transfer reference (SWIFT :70:)", input.account.transferReference)
+    }
     row("Description of the payment", paymentDescriptionText(f.paymentDescription, input.account.purpose))
+    if (input.account.transferReference) {
+      write(
+        `Payment instruction: every remittance of Funds to the Paymaster Account must state the transfer reference "${input.account.transferReference}" in the remittance information (SWIFT MT103 field :70: or SEPA unstructured remittance). The receiving bank may reject or return any payment without it; the Paymaster is not liable for delays, returns or charges caused by a missing or incorrect reference.`,
+        { gap: 8 },
+      )
+    }
   } else {
     row("Description of the payment", paymentDescriptionText(f.paymentDescription, null))
     write("The Paymaster Account details will be notified to the Client in writing by the Paymaster before the first receipt of Funds.", { gap: 8 })

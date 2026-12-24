@@ -10,7 +10,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ADMIN_PASSCODE } from "@/lib/admin-config"
 import { downloadFile } from "@/lib/download-file"
-import { adminDecidePaymasterAccount, adminListPaymaster, adminSetPaymasterShare } from "@/app/actions/paymaster"
+import {
+  adminDecidePaymasterAccount,
+  adminListPaymaster,
+  adminSetPaymasterShare,
+  adminSetPaymasterTransferReference,
+} from "@/app/actions/paymaster"
 import type { PaymasterAccount, PaymasterAgreement } from "@/lib/paymaster"
 
 export function PaymasterManager() {
@@ -47,6 +52,17 @@ export function PaymasterManager() {
     else toast.error(res.error)
   }
 
+  const [refs, setRefs] = useState<Record<string, string>>({})
+
+  async function saveReference(a: PaymasterAccount) {
+    setBusyId(a.id)
+    const res = await adminSetPaymasterTransferReference(ADMIN_PASSCODE, a.id, refs[a.id] ?? a.transferReference ?? "")
+    setBusyId(null)
+    if (!res.ok) return toast.error(res.error)
+    toast.success("Transfer reference saved")
+    void load()
+  }
+
   async function decide(a: PaymasterAccount, mode: "approve" | "reject" | "close") {
     setBusyId(a.id)
     const c = coords[a.id] ?? { iban: "", bic: "", bankName: "", note: "" }
@@ -54,6 +70,7 @@ export function PaymasterManager() {
       approve: mode === "approve",
       close: mode === "close",
       ...c,
+      transferReference: refs[a.id],
     })
     setBusyId(null)
     if (!res.ok) return toast.error(res.error)
@@ -120,6 +137,19 @@ export function PaymasterManager() {
                 <Input placeholder="BIC (optional)" className="h-11 text-base" value={coords[a.id]?.bic ?? ""} onChange={(e) => setC(a.id, "bic", e.target.value)} />
                 <Input placeholder="Bank name (optional)" className="h-11 text-base" value={coords[a.id]?.bankName ?? ""} onChange={(e) => setC(a.id, "bankName", e.target.value)} />
               </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`pm-ref-${a.id}`}>Transfer reference — SWIFT :70: (if the bank requires one)</Label>
+                <Input
+                  id={`pm-ref-${a.id}`}
+                  placeholder="e.g. 84534-CN-939E2F76"
+                  className="h-11 font-mono text-base"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={refs[a.id] ?? ""}
+                  onChange={(e) => setRefs((p) => ({ ...p, [a.id]: e.target.value }))}
+                />
+              </div>
               <Input placeholder="Note to the client (optional)" className="h-11 text-base" value={coords[a.id]?.note ?? ""} onChange={(e) => setC(a.id, "note", e.target.value)} />
               <div className="flex gap-2">
                 <Button className="h-11 flex-1" onClick={() => decide(a, "approve")} disabled={busyId === a.id}>
@@ -144,21 +174,50 @@ export function PaymasterManager() {
           ) : (
             <ul className="flex flex-col divide-y divide-border">
               {others.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{a.holderLabel || a.userId}</p>
-                    <p className="truncate font-mono text-xs text-muted-foreground">{a.iban ?? a.id}</p>
+                <li key={a.id} className="flex flex-col gap-3 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">{a.holderLabel || a.userId}</p>
+                      <p className="truncate font-mono text-xs text-muted-foreground">{a.iban ?? a.id}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={a.status === "active" ? "default" : "secondary"} className="capitalize">
+                        {a.status}
+                      </Badge>
+                      {a.status === "active" && (
+                        <Button variant="ghost" className="h-11 text-destructive" onClick={() => decide(a, "close")} disabled={busyId === a.id}>
+                          Close
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge variant={a.status === "active" ? "default" : "secondary"} className="capitalize">
-                      {a.status}
-                    </Badge>
-                    {a.status === "active" && (
-                      <Button variant="ghost" className="h-11 text-destructive" onClick={() => decide(a, "close")} disabled={busyId === a.id}>
-                        Close
-                      </Button>
-                    )}
-                  </div>
+                  {a.status === "active" && (
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor={`pm-ref-edit-${a.id}`} className="text-xs text-muted-foreground">
+                        Transfer reference — SWIFT :70:
+                      </Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id={`pm-ref-edit-${a.id}`}
+                          placeholder="None required"
+                          className="h-11 min-w-0 flex-1 font-mono text-base"
+                          autoCapitalize="characters"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          value={refs[a.id] ?? a.transferReference ?? ""}
+                          onChange={(e) => setRefs((p) => ({ ...p, [a.id]: e.target.value }))}
+                        />
+                        <Button
+                          variant="outline"
+                          className="h-11 shrink-0"
+                          onClick={() => saveReference(a)}
+                          disabled={busyId === a.id || (refs[a.id] ?? a.transferReference ?? "") === (a.transferReference ?? "")}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
