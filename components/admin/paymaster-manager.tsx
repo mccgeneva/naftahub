@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ADMIN_PASSCODE } from "@/lib/admin-config"
 import { downloadFile } from "@/lib/download-file"
+import { validateIban, validateBic, lookupBankByIban, isGenericBankInfo } from "@/lib/iban-swift"
+import { resolveIbanExternal } from "@/app/actions/bank-resolve"
 import {
   adminDecidePaymasterAccount,
   adminListPaymaster,
@@ -81,6 +83,52 @@ export function PaymasterManager() {
   const setC = (id: string, key: "iban" | "bic" | "bankName" | "note", v: string) =>
     setCoords((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { iban: "", bic: "", bankName: "", note: "" }), [key]: v } }))
 
+  const [ibanLookup, setIbanLookup] = useState<Record<string, boolean>>({})
+
+  const handleIban = (id: string, raw: string) => {
+    setC(id, "iban", raw)
+    const clean = raw.replace(/\s/g, "").toUpperCase()
+    if (!clean || !validateIban(clean).valid) return
+    setIbanLookup((p) => ({ ...p, [id]: true }))
+    ;(async () => {
+      let info = await lookupBankByIban(clean)
+      if (isGenericBankInfo(info)) {
+        try {
+          const ext = await resolveIbanExternal(clean)
+          if (ext && (ext.name || ext.bic)) {
+            info = {
+              name: ext.name || info?.name || "",
+              bic: ext.bic || info?.bic,
+              city: ext.city,
+              country: info?.country || "",
+              countryCode: info?.countryCode || clean.slice(0, 2),
+            }
+          }
+        } catch {
+          /* best-effort */
+        }
+      }
+      const name =
+        info?.name && !/^Bank code /.test(info.name) && info.name !== "Registered institution" ? info.name : ""
+      const bic = info?.bic ?? ""
+      setCoords((prev) => {
+        const cur = prev[id] ?? { iban: "", bic: "", bankName: "", note: "" }
+        if (cur.iban.replace(/\s/g, "").toUpperCase() !== clean) return prev
+        const curBic = cur.bic.trim()
+        const curBicCheck = curBic ? validateBic(curBic) : null
+        const wrongCountry = !!(curBicCheck?.valid && curBicCheck.countryCode !== clean.slice(0, 2))
+        return {
+          ...prev,
+          [id]: {
+            ...cur,
+            bic: bic && (wrongCountry || !curBic) ? bic : curBic,
+            bankName: name && (wrongCountry || !cur.bankName.trim()) ? name : cur.bankName,
+          },
+        }
+      })
+    })().finally(() => setIbanLookup((p) => ({ ...p, [id]: false })))
+  }
+
   if (loading) {
     return (
       <div className="flex justify-center py-12">
@@ -133,7 +181,22 @@ export function PaymasterManager() {
                 <p className="text-sm leading-relaxed text-foreground">{a.purpose}</p>
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
-                <Input placeholder="IBAN (optional)" className="h-11 text-base" value={coords[a.id]?.iban ?? ""} onChange={(e) => setC(a.id, "iban", e.target.value)} />
+                <div className="relative">
+                  <Input placeholder="IBAN (optional)" className="h-11 pr-10 text-base" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false} value={coords[a.id]?.iban ?? ""} onChange={(e) => handleIban(a.id, e.target.value)} />
+                  {ibanLookup[a.id] && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Resolving bank" />}
+                </div>
+                {(() => {
+                  const raw = (coords[a.id]?.iban ?? "").replace(/\s/g, "")
+                  if (!raw) return null
+                  const ck = validateIban(raw)
+                  if (!ck.valid) return <p className="text-xs text-destructive">Invalid IBAN — check the number.</p>
+                  if (ibanLookup[a.id]) return <p className="text-xs text-muted-foreground">Valid IBAN · resolving bank…</p>
+                  return (coords[a.id]?.bankName ?? "").trim() ? (
+                    <p className="text-xs text-emerald-600">Valid IBAN · bank details filled in</p>
+                  ) : (
+                    <p className="text-xs text-amber-600">Valid IBAN · bank not found in the directory — enter the bank name manually</p>
+                  )
+                })()}
                 <Input placeholder="BIC (optional)" className="h-11 text-base" value={coords[a.id]?.bic ?? ""} onChange={(e) => setC(a.id, "bic", e.target.value)} />
                 <Input placeholder="Bank name (optional)" className="h-11 text-base" value={coords[a.id]?.bankName ?? ""} onChange={(e) => setC(a.id, "bankName", e.target.value)} />
               </div>
