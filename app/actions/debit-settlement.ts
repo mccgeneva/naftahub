@@ -875,15 +875,31 @@ async function persistClosure(
     if (kind === "treasury") {
       const settledAt = (patch.settledAt as string) ?? new Date().toISOString()
       const treasuryUserId = resolved.treasuryUserId ?? resolved.accountId
-      const { rows } = await query(`SELECT transactions FROM treasury_accounts WHERE user_id = $1`, [
-        treasuryUserId,
-      ])
+      const { rows } = await query(
+        `SELECT transactions, financed_amount, customer_contribution FROM treasury_accounts WHERE user_id = $1`,
+        [treasuryUserId],
+      )
       if (rows.length === 0) return { ok: false, error: "This financing could not be found." }
       const txns = Array.isArray(rows[0].transactions) ? (rows[0].transactions as TreasuryTransaction[]) : []
+      const target = txns.find((t) => t.id === facilityId)
+      const alreadySettled = Boolean((target as { settledAt?: string } | undefined)?.settledAt)
       const next = txns.map((t) => (t.id === facilityId ? { ...t, settledAt } : t))
+      // Repaying the financing means the client has now paid that part of the
+      // deposit themselves: move it from "financed" into "your contribution".
+      const financed = Number(rows[0].financed_amount) || 0
+      const contribution = Number(rows[0].customer_contribution) || 0
+      const repaid = alreadySettled ? 0 : Math.min(financed, Math.abs(Number(target?.amount) || 0))
+      const nextFinanced = Math.max(0, Math.round((financed - repaid) * 100) / 100)
+      const nextContribution = Math.round((contribution + repaid) * 100) / 100
       const upd = await query(
-        `UPDATE treasury_accounts SET transactions = $2::jsonb, updated_at = $3 WHERE user_id = $1`,
-        [treasuryUserId, JSON.stringify(next), new Date().toISOString()],
+        `UPDATE treasury_accounts
+            SET transactions = $2::jsonb,
+                financed_amount = $4,
+                customer_contribution = $5,
+                leverage_enabled = CASE WHEN $4 <= 0.01 THEN false ELSE leverage_enabled END,
+                updated_at = $3
+          WHERE user_id = $1`,
+        [treasuryUserId, JSON.stringify(next), new Date().toISOString(), nextFinanced, nextContribution],
       )
       if ((upd.rowCount ?? 0) === 0) return { ok: false, error: "The termination could not be saved. Please try again." }
       return { ok: true }
