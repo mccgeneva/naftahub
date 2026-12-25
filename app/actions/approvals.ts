@@ -747,7 +747,7 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
       if (need > available + 0.01) {
         return {
           ok: false,
-          error: `Insufficient funds in the selected sub-account. This transfer needs ${cur} ${need.toLocaleString(
+          error: `Insufficient funds in the selected account. This transfer needs ${cur} ${need.toLocaleString(
             "en-US",
             { minimumFractionDigits: 2, maximumFractionDigits: 2 },
           )} but only ${cur} ${Math.max(0, available).toLocaleString("en-US", {

@@ -79,6 +79,10 @@ import {
 import { requestPaymentRecall } from "@/app/actions/approvals"
 import { listMySubAccounts } from "@/app/actions/sub-accounts"
 import type { SubAccount } from "@/lib/sub-account-types"
+import { getMyPaymaster } from "@/app/actions/paymaster"
+
+/** A ledger compartment a payment can be remitted from (sub-account or Paymaster). */
+type PaySource = { id: string; label: string; currency: string; paymaster?: boolean }
 import { exportToCsv } from "@/lib/export-utils"
 import { generateTablePdf, tablePdfFilename } from "@/lib/table-pdf"
 import { useHolderIdentity } from "@/lib/holder-identity"
@@ -225,8 +229,37 @@ export default function PaymentsPage() {
     }
   }, [])
 
-  // The sub-account the payment is being remitted from (undefined ⇒ Main).
-  const activeSubAccount = payFrom === "main" ? undefined : subAccounts.find((s) => s.id === payFrom)
+  // The active Paymaster account, if any. Its funds live in their own ledger
+  // compartment (tagged with the paymaster account id), so it is offered as a
+  // separate "Pay from" source alongside Main and the sub-accounts.
+  const [paymasterSource, setPaymasterSource] = useState<PaySource | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    getMyPaymaster()
+      .then((pm) => {
+        const acct = pm.account
+        if (!cancelled && acct && acct.status === "active") {
+          setPaymasterSource({ id: acct.id, label: "Paymaster account", currency: acct.currency, paymaster: true })
+        }
+      })
+      .catch(() => {
+        /* no paymaster source offered */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const paySources = useMemo<PaySource[]>(
+    () => [
+      ...(paymasterSource ? [paymasterSource] : []),
+      ...subAccounts.map((s) => ({ id: s.id, label: s.label, currency: s.currency })),
+    ],
+    [paymasterSource, subAccounts],
+  )
+
+  // The compartment the payment is being remitted from (undefined ⇒ Main).
+  const activeSubAccount = payFrom === "main" ? undefined : paySources.find((s) => s.id === payFrom)
 
   // The signed-in user's EFFECTIVE account limits (per-user override or the
   // platform default). Read via the non-proxied /api/account-limits route so a
@@ -723,7 +756,7 @@ export default function PaymentsPage() {
     setPayFrom(value)
     setFormError(null)
     if (value === "main") return
-    const sub = subAccounts.find((s) => s.id === value)
+    const sub = paySources.find((s) => s.id === value)
     if (sub) setPayCurrency(sub.currency)
   }
 
@@ -1206,7 +1239,7 @@ export default function PaymentsPage() {
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                {subAccounts.length > 0 && (
+                {paySources.length > 0 && (
                   <div className="grid gap-2">
                     <Label htmlFor="pay-from">Pay from</Label>
                     <Select value={payFrom} onValueChange={handleSelectPayFrom}>
@@ -1217,7 +1250,7 @@ export default function PaymentsPage() {
                         <SelectItem value="main">
                           Main account · {formatCurrency(balanceFor(payCurrency), payCurrency)}
                         </SelectItem>
-                        {subAccounts.map((s) => (
+                        {paySources.map((s) => (
                           <SelectItem key={s.id} value={s.id}>
                             {s.label} · {formatCurrency(subAccountBalanceFor(s.id, s.currency), s.currency)}
                           </SelectItem>
@@ -1225,9 +1258,11 @@ export default function PaymentsPage() {
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground">
-                      {activeSubAccount
-                        ? `Funds are debited from the "${activeSubAccount.label}" sub-account (${activeSubAccount.currency}).`
-                        : "Funds are debited from your Main account."}
+                      {activeSubAccount?.paymaster
+                        ? `Funds are debited from your Paymaster account (${activeSubAccount.currency}), kept separate from your Main account.`
+                        : activeSubAccount
+                          ? `Funds are debited from the "${activeSubAccount.label}" sub-account (${activeSubAccount.currency}).`
+                          : "Funds are debited from your Main account."}
                     </p>
                   </div>
                 )}

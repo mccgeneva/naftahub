@@ -216,6 +216,9 @@ export async function claimPaymasterBenefit(): Promise<Result<{ amountEur: numbe
     category: "Paymaster Benefit",
     reference: account.id,
     receivedAccount: account.iban ?? undefined,
+    // The paymaster account is its own compartment of the owner's ledger, so
+    // its balance stays separate from the Main account and can fund payments.
+    subAccountId: account.id,
     comment: `Paymaster revenue share (${Math.round(shareRate * 10000) / 100}%) on fees from ${b.customers.length} linked customer(s), credited via Paymaster account ${account.id}.`,
   })
   await logActivity({
