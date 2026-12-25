@@ -115,6 +115,7 @@ import {
 } from "@/lib/payment-status"
 import type { ApprovalRequest, ApprovalStatus } from "@/lib/approvals-db"
 import { DealDocsVesselDialog } from "@/components/admin/deal-docs-vessel-dialog"
+import { SharedIbanPanel } from "@/components/admin/shared-iban-panel"
 import { openProjectFinanceDiscussionAdmin } from "@/app/actions/funding"
 import {
   adminListConversations,
@@ -2214,6 +2215,7 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
                           </div>
                         )
                       })()}
+                      <SharedIbanPanel req={req} onResolved={() => mutate()} />
                       {req.kind === "commodity_amendment" && <AmendmentDiff payload={req.payload} />}
                       {(() => {
                         const loan = loanFacilityInfo(req)
