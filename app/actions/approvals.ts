@@ -1662,6 +1662,7 @@ export async function requestPaymentRecall(
         counterparty: beneficiary,
         reference,
         category: "Payment Recall — Refund",
+        subAccountId: original.ledgerEffect?.subAccountId || undefined,
       },
     })
 
@@ -5646,16 +5647,21 @@ export async function adminReturnPaymentFromReceiver(
     const returnOwnerId = await resolveDataOwnerIdFor(existing.userId)
     let sourceAccount: string | undefined
     let sourceReceivedAccount: string | undefined
+    // A payment sent from a compartment (e.g. the Paymaster account) must come
+    // back to that same compartment, never to the Master Account.
+    let sourceSubAccountId: string | undefined = existing.ledgerEffect?.subAccountId || undefined
     try {
       const ownerRows = await readLedgerEntries(returnOwnerId)
       const originalDebit = ownerRows.find((e) => e.id === `APPR-${existing.id}`)
       if (originalDebit) {
         sourceAccount = originalDebit.account ?? undefined
         sourceReceivedAccount = originalDebit.receivedAccount ?? undefined
+        sourceSubAccountId = originalDebit.subAccountId || sourceSubAccountId
       }
     } catch (lookupErr) {
       console.log("[v0] payment return source-account lookup failed:", (lookupErr as Error).message)
     }
+    const returnDestination = sourceSubAccountId ? "your Paymaster account" : "your Master Account"
 
     // 1) Credit the funds back to the sender's Master Account. Deterministic id
     //    so a retry can never double-credit.
@@ -5673,8 +5679,8 @@ export async function adminReturnPaymentFromReceiver(
         receivedAccount: sourceReceivedAccount,
         reference: existing.id,
         comment: isRecall
-          ? `Payment recalled by the administrator (${reasonLabel})${noteSuffix}. Credited back to your Master Account (${ISSUER_BANK.name}, Geneva).`
-          : `Funds returned by the beneficiary bank (${reasonCode} — ${reasonLabel})${noteSuffix}. Credited back to your Master Account (${ISSUER_BANK.name}, Geneva).`,
+          ? `Payment recalled by the administrator (${reasonLabel})${noteSuffix}. Credited back to ${returnDestination} (${ISSUER_BANK.name}, Geneva).`
+          : `Funds returned by the beneficiary bank (${reasonCode} — ${reasonLabel})${noteSuffix}. Credited back to ${returnDestination} (${ISSUER_BANK.name}, Geneva).`,
         category: isRecall ? "Payment Recall — Administrator" : "Payment Return — Beneficiary Bank",
       })
     } catch (creditErr) {
@@ -5698,6 +5704,7 @@ export async function adminReturnPaymentFromReceiver(
           bank: ISSUER_BANK.name,
           account: sourceAccount,
           receivedAccount: sourceReceivedAccount,
+          subAccountId: sourceSubAccountId,
           reference: existing.id,
           comment: `2% transaction fee on returned payment "${existing.title}".`,
           category: "Payment Return — Transaction Fee (2%)",
@@ -5715,6 +5722,7 @@ export async function adminReturnPaymentFromReceiver(
           bank: ISSUER_BANK.name,
           account: sourceAccount,
           receivedAccount: sourceReceivedAccount,
+          subAccountId: sourceSubAccountId,
           reference: existing.id,
           comment: `0.50% return fine on returned payment "${existing.title}" (${reasonCode} — ${reasonLabel}).`,
           category: "Payment Return — Return Fine (0.50%)",
@@ -5764,8 +5772,8 @@ export async function adminReturnPaymentFromReceiver(
         tone: "warning",
         title: isRecall ? "Payment recalled by the administrator" : "Payment returned by beneficiary bank",
         body: isRecall
-          ? `Your payment "${updated.title}" was recalled by the administrator (${reasonLabel})${noteSuffix}. ${formatMoney(refundAmount, refundCurrency)} was credited back to your Master Account${chargeFees ? `, less a 2% transaction fee (${formatMoney(txnFee, refundCurrency)}) and a 0.50% return fine (${formatMoney(returnFine, refundCurrency)})` : ""}.`
-          : `Your payment "${updated.title}" was returned by the beneficiary bank (${reasonLabel}). ${formatMoney(refundAmount, refundCurrency)} was credited back to your Master Account${chargeFees ? `, less a 2% transaction fee (${formatMoney(txnFee, refundCurrency)}) and a 0.50% return fine (${formatMoney(returnFine, refundCurrency)})` : ""}.`,
+          ? `Your payment "${updated.title}" was recalled by the administrator (${reasonLabel})${noteSuffix}. ${formatMoney(refundAmount, refundCurrency)} was credited back to ${returnDestination}${chargeFees ? `, less a 2% transaction fee (${formatMoney(txnFee, refundCurrency)}) and a 0.50% return fine (${formatMoney(returnFine, refundCurrency)})` : ""}.`
+          : `Your payment "${updated.title}" was returned by the beneficiary bank (${reasonLabel}). ${formatMoney(refundAmount, refundCurrency)} was credited back to ${returnDestination}${chargeFees ? `, less a 2% transaction fee (${formatMoney(txnFee, refundCurrency)}) and a 0.50% return fine (${formatMoney(returnFine, refundCurrency)})` : ""}.`,
         href: KIND_HREF.payment ?? "/dashboard/payments",
       })
     } catch (err) {
