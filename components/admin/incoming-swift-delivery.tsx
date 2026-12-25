@@ -299,10 +299,10 @@ export function IncomingSwiftDelivery() {
     }
   }
 
-  const handleCredit = async (m: IncomingSwiftMessage) => {
+  const handleCredit = async (m: IncomingSwiftMessage, options?: { toMaster?: boolean }) => {
     setCrediting(m.id)
     try {
-      const res = await creditIncomingSwiftAdmin(ADMIN_PASSCODE, m.id)
+      const res = await creditIncomingSwiftAdmin(ADMIN_PASSCODE, m.id, options)
       if (res.ok) {
         toast.success(`Credited ${res.creditedLabel}${res.creditedTo ? ` to ${res.creditedTo}` : ""}.`)
         setCreditable((prev) => prev.filter((x) => x.id !== m.id))
@@ -691,7 +691,7 @@ export function IncomingSwiftDelivery() {
                     {m.messageType === "MT760"
                       ? "An MT760 is a bank guarantee (blocked funds), not a cash transfer. Book it as a pledgeable bank instrument, or recognise it as a specific type below."
                       : isPm
-                        ? "This payment was sent to a Paymaster IBAN. Credit it as cash — it lands in the customer's Paymaster account, kept separate from the Master Account."
+                        ? "This payment was sent to a Paymaster IBAN. Credit it as cash — it lands in the customer's Paymaster account, kept separate from the Master Account — or credit the Master Account instead."
                         : "Recognise this printout as a bank instrument (BG / SBLC / DLC / MTN / Bond) and book it into the customer's Bank Instruments — or, if it is a cash transfer, credit the Master Account."}{" "}
                     A 0.2% receipt fee applies to the Master Account if booked as an instrument. The instrument can then be pledged for a treasury
                     leverage / PPP line.
@@ -720,6 +720,22 @@ export function IncomingSwiftDelivery() {
                           <Banknote className="h-4 w-4" />
                         )}
                         Credit as cash to {destLabel}
+                      </Button>
+                    )}
+                    {m.messageType !== "MT760" && isPm && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleCredit(m, { toMaster: true })}
+                        disabled={crediting === m.id || sofBlocked}
+                        className="gap-1.5 bg-transparent"
+                      >
+                        {crediting === m.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Banknote className="h-4 w-4" />
+                        )}
+                        Credit as cash to Master Account
                       </Button>
                     )}
                     <SwitchCustomerButton id={m.id} open={reassignOpen === m.id} onToggle={setReassignOpen} />

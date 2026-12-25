@@ -971,7 +971,12 @@ export interface CreditResult {
   alreadyCredited?: boolean
 }
 
-export async function creditIncomingSwiftAdmin(passcode: string, id: string): Promise<CreditResult> {
+export async function creditIncomingSwiftAdmin(
+  passcode: string,
+  id: string,
+  options?: { toMaster?: boolean },
+): Promise<CreditResult> {
+  const toMaster = options?.toMaster === true
   if (!(await adminActionAuthorized(passcode))) {
     return { ok: false, error: "Administrator authorization failed." }
   }
@@ -1010,12 +1015,15 @@ export async function creditIncomingSwiftAdmin(passcode: string, id: string): Pr
     }
     if (!receivedCurrency) return { ok: false, error: "The message has no currency to credit." }
 
-    const paymaster = await readMatchedPaymaster(message.matchedAccountId)
-    if (message.matchedAccountId?.startsWith(PAYMASTER_MATCH_PREFIX) && !paymaster) {
+    // `toMaster` lets the administrator override a Paymaster allocation and
+    // credit the customer's Master Account instead.
+    const paymaster = toMaster ? null : await readMatchedPaymaster(message.matchedAccountId)
+    if (!toMaster && message.matchedAccountId?.startsWith(PAYMASTER_MATCH_PREFIX) && !paymaster) {
       return { ok: false, error: "The allocated Paymaster account is no longer active." }
     }
-    const subAccount = paymaster ? null : await readMatchedSubAccount(message.matchedAccountId)
-    const account = subAccount || paymaster ? null : await readActiveGatewayAccount(message.userId, message.matchedAccountId)
+    const subAccount = paymaster || toMaster ? null : await readMatchedSubAccount(message.matchedAccountId)
+    const account =
+      subAccount || paymaster || toMaster ? null : await readActiveGatewayAccount(message.userId, message.matchedAccountId)
     // Credit in the ACCOUNT currency when we can resolve it (so a balance never
     // mixes currencies); otherwise fall back to the received currency.
     const accountCurrency = (paymaster?.currency ?? subAccount?.currency ?? account?.currency ?? receivedCurrency).toUpperCase()
