@@ -93,6 +93,7 @@ import { findInstrumentType } from "@/lib/instrument-marketplace"
 import { buildInstrumentIdentifiers } from "@/lib/instrument-identifiers"
 import type { GatewayAccount } from "@/lib/gateway-store"
 import type { LedgerEntry } from "@/lib/ledger-store"
+import { listPaymasterAccounts, getPaymasterAccountById } from "@/lib/paymaster-db"
 import { resolveFinancialMemberIds } from "@/lib/session-user"
 import type { NewNotification } from "@/lib/notifications-db"
 
@@ -218,6 +219,27 @@ async function readActiveMatchAccounts(): Promise<MatchAccount[]> {
     }
   })
 
+  // Active Paymaster accounts are a separate ledger compartment with their own
+  // IBAN. Listed BEFORE master banking so, when the same owner also lists that
+  // IBAN on the profile, the paymaster account wins (dedup below).
+  try {
+    const pms = await listPaymasterAccounts()
+    for (const p of pms) {
+      if (p.status !== "active" || !p.iban) continue
+      accounts.push({
+        userId: p.ownerId,
+        accountId: `${PAYMASTER_MATCH_PREFIX}${p.id}`,
+        accountHolder: p.holderLabel || "",
+        company: p.holderLabel,
+        iban: p.iban,
+        bic: p.bic ?? undefined,
+        currency: p.currency,
+      })
+    }
+  } catch (err) {
+    console.log("[v0] readActiveMatchAccounts paymaster scan failed:", (err as Error).message)
+  }
+
   // Add every customer's OWN master-account banking IBANs (primary + per
   // currency). Dedup per (owner, IBAN) so a customer who lists the same IBAN
   // under several currency labels — or an IBAN already present as a gateway
@@ -282,6 +304,18 @@ async function readActiveMatchAccounts(): Promise<MatchAccount[]> {
 }
 
 const SUB_ACCOUNT_MATCH_PREFIX = "sub-"
+const PAYMASTER_MATCH_PREFIX = "pm-"
+
+/** Resolve the matched Paymaster account (if the match points at one). */
+async function readMatchedPaymaster(matchedAccountId: string | null | undefined) {
+  if (!matchedAccountId || !matchedAccountId.startsWith(PAYMASTER_MATCH_PREFIX)) return null
+  try {
+    const pm = await getPaymasterAccountById(matchedAccountId.slice(PAYMASTER_MATCH_PREFIX.length))
+    return pm && pm.status === "active" ? pm : null
+  } catch {
+    return null
+  }
+}
 
 /** Resolve the matched sub-account (if the match points at one). */
 async function readMatchedSubAccount(matchedAccountId: string | null | undefined) {
@@ -642,6 +676,51 @@ export async function listUnmatchedIncomingSwiftAdmin(
   }
 }
 
+/**
+ * Admin: allocate an inbound SWIFT to a customer's Paymaster account. The
+ * message then sits in "Awaiting credit"; executing the credit posts it to the
+ * paymaster compartment, never the Master Account.
+ */
+export async function allocateIncomingSwiftToPaymasterAdmin(
+  passcode: string,
+  id: string,
+  paymasterId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!(await adminActionAuthorized(passcode))) {
+    return { ok: false, error: "Administrator authorization failed." }
+  }
+  const existing = await getIncomingSwiftById(id)
+  if (!existing) return { ok: false, error: "Message not found." }
+  if (existing.creditedAt) return { ok: false, error: "This message has already been credited." }
+  try {
+    const pm = await getPaymasterAccountById(paymasterId)
+    if (!pm || pm.status !== "active") return { ok: false, error: "That Paymaster account is not active." }
+    const reason = `Allocated by administrator to Paymaster account ${pm.id} (${pm.holderLabel || pm.ownerId}).`
+    const updated = await assignIncomingSwift(
+      id,
+      pm.ownerId,
+      `${PAYMASTER_MATCH_PREFIX}${pm.id}`,
+      pm.holderLabel || null,
+      reason,
+    )
+    if (!updated) return { ok: false, error: "Could not allocate the message." }
+    await logActivity({
+      action: `Inbound ${existing.messageType} allocated to Paymaster account ${pm.id}`,
+      category: "SWIFT",
+      details: {
+        summary: `Administrator allocated inbound SWIFT ${existing.messageType} (${existing.id}, beneficiary IBAN ${existing.beneficiaryIban || "none"}) to Paymaster account ${pm.id} of ${pm.holderLabel || pm.ownerId}.`,
+        messageId: existing.id,
+        matchedUserId: pm.ownerId,
+        paymasterAccountId: pm.id,
+      },
+    })
+    return { ok: true }
+  } catch (err) {
+    console.log("[v0] allocateIncomingSwiftToPaymasterAdmin failed:", (err as Error).message)
+    return { ok: false, error: "Could not allocate the message." }
+  }
+}
+
 export async function assignIncomingSwiftAdmin(
   passcode: string,
   id: string,
@@ -931,11 +1010,20 @@ export async function creditIncomingSwiftAdmin(passcode: string, id: string): Pr
     }
     if (!receivedCurrency) return { ok: false, error: "The message has no currency to credit." }
 
-    const subAccount = await readMatchedSubAccount(message.matchedAccountId)
-    const account = subAccount ? null : await readActiveGatewayAccount(message.userId, message.matchedAccountId)
+    const paymaster = await readMatchedPaymaster(message.matchedAccountId)
+    if (message.matchedAccountId?.startsWith(PAYMASTER_MATCH_PREFIX) && !paymaster) {
+      return { ok: false, error: "The allocated Paymaster account is no longer active." }
+    }
+    const subAccount = paymaster ? null : await readMatchedSubAccount(message.matchedAccountId)
+    const account = subAccount || paymaster ? null : await readActiveGatewayAccount(message.userId, message.matchedAccountId)
     // Credit in the ACCOUNT currency when we can resolve it (so a balance never
     // mixes currencies); otherwise fall back to the received currency.
-    const accountCurrency = (subAccount?.currency ?? account?.currency ?? receivedCurrency).toUpperCase()
+    const accountCurrency = (paymaster?.currency ?? subAccount?.currency ?? account?.currency ?? receivedCurrency).toUpperCase()
+    const destinationLabel = paymaster
+      ? `Paymaster account ${paymaster.id}`
+      : subAccount
+        ? `sub-account "${subAccount.label}"`
+        : "Master Account"
 
     const isFx = receivedCurrency !== accountCurrency
     const grossConverted = isFx ? convertCurrency(receivedAmount, receivedCurrency, accountCurrency) : receivedAmount
@@ -988,12 +1076,14 @@ export async function creditIncomingSwiftAdmin(passcode: string, id: string): Pr
         "completed",
         new Date().toISOString(),
         senderName,
-        subAccount?.iban ?? account?.id ?? null,
-        bankName,
+        paymaster?.iban ?? subAccount?.iban ?? account?.id ?? null,
+        paymaster ? paymaster.bankName ?? bankName : bankName,
         reference,
-        `Inbound SWIFT ${message.messageType} from ${senderName} (reference ${reference}${message.uetr ? `, UETR ${message.uetr}` : ""}) verified and credited to the ${subAccount ? `sub-account "${subAccount.label}"` : "Master Account"} by the administrator.${fxNote}${feeNote}`,
-        isFx ? "Inbound SWIFT Credit (FX)" : "Inbound SWIFT Credit",
-        subAccount?.id ?? null,
+        `Inbound SWIFT ${message.messageType} from ${senderName} (reference ${reference}${message.uetr ? `, UETR ${message.uetr}` : ""}) verified and credited to the ${destinationLabel} by the administrator.${fxNote}${feeNote}`,
+        paymaster
+          ? isFx ? "Paymaster Inbound Credit (FX)" : "Paymaster Inbound Credit"
+          : isFx ? "Inbound SWIFT Credit (FX)" : "Inbound SWIFT Credit",
+        paymaster?.id ?? subAccount?.id ?? null,
       ],
     )
 
@@ -1009,15 +1099,17 @@ export async function creditIncomingSwiftAdmin(passcode: string, id: string): Pr
       title: `Payment received — ${creditedLabel}`,
       body: `You received ${creditedLabel} from ${senderName}${
         reference ? ` (reference ${reference})` : ""
-      } via SWIFT ${message.messageType}. The funds were credited to your Master Account.${feeNote}`,
-      href: "/dashboard",
+      } via SWIFT ${message.messageType}. The funds were credited to your ${
+        paymaster ? "Paymaster account (kept separate from your Master Account)" : destinationLabel
+      }.${feeNote}`,
+      href: paymaster ? "/dashboard/paymaster" : "/dashboard",
     })
 
     await logActivity({
       action: `Inbound SWIFT ${message.messageType} verified and credited ${creditedLabel} to ${message.matchedAccountHolder ?? message.userId}`,
       category: "SWIFT",
       details: {
-        summary: `Administrator executed the credit for inbound SWIFT ${message.messageType} (${message.id}, beneficiary IBAN ${message.beneficiaryIban || "n/a"}${message.uetr ? `, UETR ${message.uetr}` : ""}) and credited ${creditedLabel} to the Master Account of ${message.matchedAccountHolder ?? message.userId} under ledger reference ${ledgerEntryId}.${fxNote}${feeNote}`,
+        summary: `Administrator executed the credit for inbound SWIFT ${message.messageType} (${message.id}, beneficiary IBAN ${message.beneficiaryIban || "n/a"}${message.uetr ? `, UETR ${message.uetr}` : ""}) and credited ${creditedLabel} to the ${destinationLabel} of ${message.matchedAccountHolder ?? message.userId} under ledger reference ${ledgerEntryId}.${fxNote}${feeNote}`,
         messageId: message.id,
         matchedUserId: message.userId,
         ledgerReference: ledgerEntryId,

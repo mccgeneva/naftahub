@@ -126,6 +126,21 @@ export interface PaymasterOverview {
   claimedEur: number
   claimableEur: number
   agreements: PaymasterAgreement[]
+  /** Spendable balance of the paymaster compartment, per currency. */
+  balances: { currency: string; amount: number }[]
+  /** Latest movements booked to the paymaster compartment. */
+  movements: PaymasterMovement[]
+}
+
+export interface PaymasterMovement {
+  id: string
+  date: string
+  direction: "credit" | "debit"
+  amount: number
+  currency: string
+  counterparty: string
+  category: string
+  status: string
 }
 
 /** A ledger fee debit that earns the paymaster a share. Refunds and cashback

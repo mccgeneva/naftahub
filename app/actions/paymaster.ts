@@ -134,6 +134,8 @@ export async function getMyPaymaster(): Promise<PaymasterOverview> {
     claimedEur: 0,
     claimableEur: 0,
     agreements: [],
+    balances: [],
+    movements: [],
   }
   const ctx = await requireEligibleSession()
   if ("error" in ctx) return empty
@@ -146,6 +148,44 @@ export async function getMyPaymaster(): Promise<PaymasterOverview> {
   const b = active
     ? await computeBenefits(ctx.ownerId, account.activatedAt, shareRate)
     : { customers: [], accruedEur: 0, claimedEur: 0 }
+
+  // The paymaster account is a compartment of the owner's ledger: only rows
+  // tagged with its id belong to it, so its balance never mixes with the Main
+  // account.
+  const totals = new Map<string, number>()
+  const movements: PaymasterOverview["movements"] = []
+  if (active) {
+    try {
+      const rows = (await readLedgerEntries(ctx.ownerId)).filter((e) => e.subAccountId === account.id)
+      if (account.currency) totals.set(account.currency, 0)
+      for (const e of rows) {
+        const settled = e.status === "completed"
+        const heldDebit = e.status === "hold" && e.direction === "debit"
+        if (!settled && !heldDebit) continue
+        const sign = e.direction === "credit" ? 1 : -1
+        totals.set(e.currency, (totals.get(e.currency) ?? 0) + sign * e.amount)
+      }
+      rows
+        .slice()
+        .sort((a, z) => (z.date ?? "").localeCompare(a.date ?? ""))
+        .slice(0, 10)
+        .forEach((e) =>
+          movements.push({
+            id: e.id,
+            date: e.date,
+            direction: e.direction,
+            amount: e.amount,
+            currency: e.currency,
+            counterparty: e.counterparty ?? "",
+            category: e.category ?? "",
+            status: e.status,
+          }),
+        )
+    } catch {
+      // An unreadable ledger shows a zero balance rather than failing the page.
+    }
+  }
+  const balances = [...totals.entries()].map(([currency, amount]) => ({ currency, amount: round2(amount) }))
   return {
     eligible: true,
     account,
@@ -155,6 +195,8 @@ export async function getMyPaymaster(): Promise<PaymasterOverview> {
     claimedEur: b.claimedEur,
     claimableEur: round2(Math.max(0, b.accruedEur - b.claimedEur)),
     agreements,
+    balances,
+    movements,
   }
 }
 
