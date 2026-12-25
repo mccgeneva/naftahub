@@ -16,7 +16,8 @@ import {
   type ReconciliationStatus,
 } from "@/lib/reconciliation"
 import { parseSwiftMessage, toReconciliationInput } from "@/lib/swift-mt"
-import { getApprovalById } from "@/lib/approvals-db"
+import { getApprovalById, updateApprovalPayload } from "@/lib/approvals-db"
+import { notifyAllAdminsOfClientRequest } from "@/lib/notify-admins"
 import { deleteLedgerEntry } from "@/lib/ledger-db"
 import { convertCurrency } from "@/lib/fx"
 import { incomingTransactionFee } from "@/lib/incoming-fees"
@@ -966,6 +967,94 @@ export async function resolvePaymentRecipientAdmin(
   }
 }
 
+type IbanConflict = {
+  iban: string
+  candidates: { userId: string; label: string; email: string | null }[]
+  detectedAt: string
+  resolvedAt?: string
+  resolvedUserId?: string
+}
+
+/**
+ * The beneficiary IBAN is registered on MORE than one platform customer, so the
+ * payment cannot be credited automatically. Stamp the candidates on the payment
+ * and alert every admin so the correct beneficiary is credited by hand.
+ * Idempotent: only alerts the first time.
+ */
+async function flagIbanConflict(
+  approvalId: string,
+  iban: string,
+  ownerIds: string[],
+  amount: number,
+  currency: string,
+  payerUserId: string,
+) {
+  try {
+    const approval = await getApprovalById(approvalId)
+    if (!approval) return
+    const payload = (approval.payload ?? {}) as Record<string, unknown>
+    if (payload.ibanConflict) return
+    const candidates = await Promise.all(
+      ownerIds.map(async (id) => {
+        const p = await resolveAccountProfileById(id)
+        return {
+          userId: id,
+          label: p.company ? `${p.fullName} · ${p.company}` : p.fullName,
+          email: (p as { email?: string }).email ?? null,
+        }
+      }),
+    )
+    const conflict: IbanConflict = { iban, candidates, detectedAt: new Date().toISOString() }
+    await updateApprovalPayload(approvalId, { ...payload, ibanConflict: conflict })
+    const sender = await resolveAccountProfileById(payerUserId)
+    await notifyAllAdminsOfClientRequest({
+      customerName: sender.fullName,
+      title: `Action needed — IBAN shared by ${candidates.length} customers`,
+      body: `Payment ${approvalId} (${currency} ${amount.toLocaleString("en-US")}) from ${sender.fullName} was sent to ${iban}, which is registered on ${candidates.length} platform accounts (${candidates.map((c) => c.label).join(", ")}). Nothing was credited. Choose the correct beneficiary in Pending Approvals → Outgoing Payments.`,
+      href: "/dashboard/admin?view=approvals",
+    })
+    await logActivity({
+      action: `Payment ${approvalId} beneficiary IBAN is shared by ${candidates.length} customers — held for manual credit`,
+      category: "Administration",
+      details: { summary: `IBAN ${iban} matches: ${candidates.map((c) => c.label).join(", ")}.`, referenceId: approvalId },
+    })
+  } catch (err) {
+    console.log("[v0] flagIbanConflict failed:", (err as Error).message)
+  }
+}
+
+/**
+ * Admin resolves a shared-IBAN payment by choosing which candidate customer
+ * receives it. Credits that customer's Master Account (with the normal incoming
+ * fee) and marks the conflict resolved.
+ */
+export async function adminCreditSharedIbanPayment(
+  passcode: string,
+  approvalId: string,
+  ownerUserId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await adminActionAuthorized(passcode))) return { ok: false, error: "Not authorized." }
+  const approval = await getApprovalById(approvalId)
+  if (!approval || approval.kind !== "payment") return { ok: false, error: "Payment not found." }
+  if (approval.status !== "approved") return { ok: false, error: "Approve the payment first, then credit the beneficiary." }
+  const payload = (approval.payload ?? {}) as Record<string, unknown> & { ibanConflict?: IbanConflict }
+  const conflict = payload.ibanConflict
+  if (!conflict) return { ok: false, error: "This payment has no shared-IBAN conflict." }
+  if (conflict.resolvedAt) return { ok: false, error: "This payment was already credited." }
+  if (!conflict.candidates.some((c) => c.userId === ownerUserId)) {
+    return { ok: false, error: "Choose one of the customers that hold this IBAN." }
+  }
+  const res = await recordMasterBankingDepositForApproval(approvalId, ownerUserId)
+  if (!res.matched) return { ok: false, error: "The credit could not be posted. Check the payment and try again." }
+  const fresh = await getApprovalById(approvalId)
+  const freshPayload = (fresh?.payload ?? payload) as Record<string, unknown>
+  await updateApprovalPayload(approvalId, {
+    ...freshPayload,
+    ibanConflict: { ...conflict, resolvedAt: new Date().toISOString(), resolvedUserId: ownerUserId },
+  })
+  return { ok: true }
+}
+
 /**
  * When an APPROVED outgoing payment's beneficiary IBAN matches a platform
  * customer's OWN master-account banking (primary or any per-currency IBAN),
@@ -979,7 +1068,8 @@ export async function resolvePaymentRecipientAdmin(
  */
 export async function recordMasterBankingDepositForApproval(
   approvalId: string,
-): Promise<{ matched: boolean }> {
+  forcedOwnerUserId?: string,
+): Promise<{ matched: boolean; ambiguous?: boolean }> {
   try {
     const approval = await getApprovalById(approvalId)
     if (!approval || approval.kind !== "payment" || approval.status !== "approved") {
@@ -1007,8 +1097,13 @@ export async function recordMasterBankingDepositForApproval(
     // Distinct owners only — a single customer legitimately lists the same IBAN
     // under several currency labels. Require ONE unambiguous customer.
     const owners = Array.from(new Set(matches.map((m) => m.ownerUserId)))
-    if (owners.length !== 1) return { matched: false }
-    const ownerUserId = owners[0]
+    if (owners.length === 0) return { matched: false }
+    if (forcedOwnerUserId && !owners.includes(forcedOwnerUserId)) return { matched: false }
+    if (owners.length > 1 && !forcedOwnerUserId) {
+      await flagIbanConflict(approval.id, beneficiaryIban, owners, sentAmount, sentCurrency, approval.userId)
+      return { matched: false, ambiguous: true }
+    }
+    const ownerUserId = forcedOwnerUserId ?? owners[0]
     // Prefer the bank name of the row matching the payment currency, else any.
     const bankName =
       matches.find((m) => m.currency === sentCurrency)?.bankName ?? matches[0]?.bankName ?? "Registered bank"
