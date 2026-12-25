@@ -55,6 +55,11 @@ import {
   type IngestResult,
 } from "@/app/actions/incoming-swift"
 import { listSelectableClients, type SelectableClient } from "@/app/actions/admin-users"
+import { allocateIncomingSwiftToPaymasterAdmin } from "@/app/actions/incoming-swift"
+import { adminListPaymaster } from "@/app/actions/paymaster"
+import type { PaymasterAccount } from "@/lib/paymaster"
+
+const PM_TARGET = "pm:"
 import type { IncomingSwiftMessage } from "@/lib/incoming-swift-db"
 import { toast } from "sonner"
 
@@ -174,6 +179,7 @@ export function IncomingSwiftDelivery() {
   const [unmatched, setUnmatched] = useState<IncomingSwiftMessage[]>([])
   const [loadingQueue, setLoadingQueue] = useState(false)
   const [clients, setClients] = useState<SelectableClient[]>([])
+  const [paymasters, setPaymasters] = useState<PaymasterAccount[]>([])
   const [assignSel, setAssignSel] = useState<Record<string, string>>({})
   const [assigning, setAssigning] = useState<string | null>(null)
 
@@ -250,6 +256,9 @@ export function IncomingSwiftDelivery() {
     void loadQueue()
     void loadCreditable()
     void listSelectableClients(ADMIN_PASSCODE).then(setClients)
+    void adminListPaymaster(ADMIN_PASSCODE)
+      .then((r) => setPaymasters(r.ok ? r.accounts.filter((a) => a.status === "active") : []))
+      .catch(() => setPaymasters([]))
   }, [])
 
   const [sendingSof, setSendingSof] = useState<string | null>(null)
@@ -397,6 +406,18 @@ export function IncomingSwiftDelivery() {
     }
   }
 
+  // A picker value is either a customer id or "pm:<paymasterAccountId>".
+  const assignTarget = (id: string, target: string) =>
+    target.startsWith(PM_TARGET)
+      ? allocateIncomingSwiftToPaymasterAdmin(ADMIN_PASSCODE, id, target.slice(PM_TARGET.length))
+      : assignIncomingSwiftAdmin(ADMIN_PASSCODE, id, target)
+
+  const paymasterOptions = paymasters.map((p) => (
+    <SelectItem key={`pm-${p.id}`} value={`${PM_TARGET}${p.id}`}>
+      Paymaster · {p.holderLabel || p.ownerId} — {p.currency} {p.iban ?? p.id}
+    </SelectItem>
+  ))
+
   const handleAssign = async (id: string) => {
     const userId = assignSel[id]
     if (!userId) {
@@ -404,10 +425,14 @@ export function IncomingSwiftDelivery() {
       return
     }
     setAssigning(id)
-    const res = await assignIncomingSwiftAdmin(ADMIN_PASSCODE, id, userId)
+    const res = await assignTarget(id, userId)
     setAssigning(null)
     if (res.ok) {
-      toast.success("Message assigned and delivered. Execute the credit below.")
+      toast.success(
+        userId.startsWith(PM_TARGET)
+          ? "Allocated to the Paymaster account. Execute the credit below."
+          : "Message assigned and delivered. Execute the credit below.",
+      )
       setUnmatched((prev) => prev.filter((m) => m.id !== id))
       void loadCreditable()
     } else {
@@ -425,10 +450,14 @@ export function IncomingSwiftDelivery() {
       return
     }
     setAssigning(id)
-    const res = await assignIncomingSwiftAdmin(ADMIN_PASSCODE, id, userId)
+    const res = await assignTarget(id, userId)
     setAssigning(null)
     if (res.ok) {
-      toast.success("Payment switched to the selected customer. Review and execute the credit below.")
+      toast.success(
+        userId.startsWith(PM_TARGET)
+          ? "Payment allocated to the Paymaster account. Execute the credit below."
+          : "Payment switched to the selected customer. Review and execute the credit below.",
+      )
       setReassignOpen(null)
       setAssignSel((prev) => ({ ...prev, [id]: "" }))
       void loadCreditable()
@@ -852,6 +881,7 @@ export function IncomingSwiftDelivery() {
                                 </SelectItem>
                               ))
                             )}
+                            {paymasterOptions}
                           </SearchableSelect>
                         <Button
                           size="sm"
@@ -984,6 +1014,7 @@ export function IncomingSwiftDelivery() {
                             </SelectItem>
                           ))
                         )}
+                        {paymasterOptions}
                       </SearchableSelect>
                     <Button
                       size="sm"

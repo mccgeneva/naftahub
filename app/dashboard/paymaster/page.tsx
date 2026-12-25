@@ -49,7 +49,12 @@ export default function PaymasterPage() {
       ) : (
         <div className="grid min-w-0 gap-6 lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-6">
-            <PaymasterAccountCard account={data.account} onChanged={() => mutate()} />
+            <PaymasterAccountCard
+              account={data.account}
+              balances={data.balances ?? []}
+              movements={data.movements ?? []}
+              onChanged={() => mutate()}
+            />
             <PaymasterBenefitCard data={data} onChanged={() => mutate()} />
             <PaymasterAgreementLibrary
               agreements={data.agreements}
