@@ -1013,10 +1013,14 @@ export async function recordMasterBankingDepositForApproval(
     const bankName =
       matches.find((m) => m.currency === sentCurrency)?.bankName ?? matches[0]?.bankName ?? "Registered bank"
 
-    // A payment settling to the SAME Master as the payer is a wash — skip.
+    // A payment from the Master's own main pocket to its own banking is a wash —
+    // skip. But a payment debited from a separate compartment (Paymaster or
+    // sub-account) to the customer's own IBAN is a genuine move of funds into
+    // the Master Account, so it must still be credited.
     const payerOwnerId = await resolveDataOwnerIdFor(approval.userId)
     const recipientOwnerId = await resolveDataOwnerIdFor(ownerUserId)
-    if (payerOwnerId === recipientOwnerId) return { matched: false }
+    const sourceCompartment = approval.ledgerEffect?.subAccountId ?? null
+    if (payerOwnerId === recipientOwnerId && !sourceCompartment) return { matched: false }
 
     const ledgerEntryId = `MBD-${approval.id}`
     // Master Account is multi-currency: credit the SENT currency directly, no FX.
