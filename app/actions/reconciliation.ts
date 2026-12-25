@@ -1028,7 +1028,10 @@ export async function recordMasterBankingDepositForApproval(
   // cashback reduces it.
   const standardIncomingFee = incomingTransactionFee(sentAmount, await getFeeTiersForOwner(recipientOwnerId))
   const incomingCashback = await applyCashbackForOwner(recipientOwnerId, "transaction", standardIncomingFee)
-  const incomingFee = incomingCashback.netFee
+  // Moving funds between the customer's own compartments (Paymaster/sub-account
+  // → own Master) already paid the outgoing fee, so no incoming fee applies.
+  const isOwnCompartmentMove = payerOwnerId === recipientOwnerId
+  const incomingFee = isOwnCompartmentMove ? 0 : incomingCashback.netFee
   const feeTotal = round2(incomingFee)
   // Credit the FULL received amount; the fee is posted as its OWN separate
   // transaction so the payment shows in full and the fee shows as the next
@@ -1039,7 +1042,7 @@ export async function recordMasterBankingDepositForApproval(
     const sender = await resolveAccountProfileById(approval.userId)
     const reference = record.reference?.trim() || approval.id
     const feeNote =
-      incomingCashback.originalFee > 0
+      incomingFee > 0
         ? ` An incoming-transaction fee of ${sentCurrency} ${incomingFee.toLocaleString("en-US")} (${((incomingFee / sentAmount) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}% effective, tiered) was charged as a separate transaction.${cashbackNote(incomingCashback, sentCurrency)}`
         : ""
 
