@@ -52,14 +52,14 @@ export function SharedIbanPanel({ req, onResolved }: { req: ApprovalRequest; onR
   }
 
   return (
-    <div className="mt-1.5 flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-destructive">
+    <div className="mt-1.5 flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 p-2.5">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-        IBAN shared by {conflict.candidates.length} platform customers — nothing credited
+        Treasury IBAN — choose the beneficiary to credit
       </div>
       <p className="text-[11px] leading-relaxed text-foreground">
-        <span className="font-mono break-all">{conflict.iban}</span> is registered on each account below, so the
-        payment can&apos;t be matched automatically. Choose the real beneficiary.
+        <span className="font-mono break-all">{conflict.iban}</span> is allocated to {conflict.candidates.length}{" "}
+        separate customers. Nothing is credited until you choose one, and only that customer will see the payment.
       </p>
       <ul className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
         {conflict.candidates.map((c) => (

@@ -1009,8 +1009,8 @@ async function flagIbanConflict(
     const sender = await resolveAccountProfileById(payerUserId)
     await notifyAllAdminsOfClientRequest({
       customerName: sender.fullName,
-      title: `Action needed — IBAN shared by ${candidates.length} customers`,
-      body: `Payment ${approvalId} (${currency} ${amount.toLocaleString("en-US")}) from ${sender.fullName} was sent to ${iban}, which is registered on ${candidates.length} platform accounts (${candidates.map((c) => c.label).join(", ")}). Nothing was credited. Choose the correct beneficiary in Pending Approvals → Outgoing Payments.`,
+      title: `Choose beneficiary — treasury IBAN payment`,
+      body: `Payment ${approvalId} (${currency} ${amount.toLocaleString("en-US")}) from ${sender.fullName} was sent to ${iban}, a treasury IBAN allocated to ${candidates.length} separate customers. Nothing is credited until you choose the beneficiary in Pending Approvals → Outgoing Payments; only that customer will see it.`,
       href: "/dashboard/admin?view=approvals",
     })
     await logActivity({
@@ -1096,9 +1096,18 @@ export async function recordMasterBankingDepositForApproval(
     const matches = ibans.filter((a) => a.iban === beneficiaryIban)
     // Distinct owners only — a single customer legitimately lists the same IBAN
     // under several currency labels. Require ONE unambiguous customer.
-    const owners = Array.from(new Set(matches.map((m) => m.ownerUserId)))
-    if (owners.length === 0) return { matched: false }
-    if (forcedOwnerUserId && !owners.includes(forcedOwnerUserId)) return { matched: false }
+    const rawOwners = Array.from(new Set(matches.map((m) => m.ownerUserId)))
+    if (rawOwners.length === 0) return { matched: false }
+    if (forcedOwnerUserId && !rawOwners.includes(forcedOwnerUserId)) return { matched: false }
+    // Linked profiles (sub/joint under one Master) share one ledger, so they
+    // count as ONE beneficiary. Only genuinely separate customers sharing the
+    // IBAN (a treasury allocation) need the administrator to pick the recipient.
+    const byGroup = new Map<string, string>()
+    for (const id of rawOwners) {
+      const group = await resolveDataOwnerIdFor(id)
+      if (!byGroup.has(group)) byGroup.set(group, id)
+    }
+    const owners = Array.from(byGroup.values())
     if (owners.length > 1 && !forcedOwnerUserId) {
       await flagIbanConflict(approval.id, beneficiaryIban, owners, sentAmount, sentCurrency, approval.userId)
       return { matched: false, ambiguous: true }
