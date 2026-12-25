@@ -585,10 +585,17 @@ export function IncomingSwiftDelivery() {
               {creditable.map((m) => {
                 const sof = sofLinks[m.id]
                 const sofBlocked = !!sof && sof.status !== "cleared"
+                const isPm = (m.matchedAccountId ?? "").startsWith("pm-")
+                const destLabel = isPm ? "Paymaster account" : "Master Account"
                 return (
                 <div key={m.id} className="rounded-lg border border-border p-4">
                   <div className="mb-3 flex flex-wrap items-center gap-2">
                     <Badge className="bg-primary/15 text-primary">{m.messageType}</Badge>
+                    {isPm && (
+                      <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
+                        <Banknote className="h-3.5 w-3.5" /> Paymaster ledger
+                      </Badge>
+                    )}
                     {m.amount && <span className="text-sm font-semibold text-foreground">{m.amount}</span>}
                     {m.customerSubmitted && (
                       <Badge variant="outline" className="gap-1 border-blue-500/30 text-blue-600 dark:text-blue-400">
@@ -607,7 +614,10 @@ export function IncomingSwiftDelivery() {
                     <span className="ml-auto text-xs text-muted-foreground">{fmtDate(m.createdAt)}</span>
                   </div>
                   <div className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-                    <Detail label="Credit to" value={m.matchedAccountHolder || "—"} />
+                    <Detail
+                      label="Credit to"
+                      value={`${m.matchedAccountHolder || "—"} · ${isPm ? `Paymaster ${m.matchedAccountId?.slice(3)}` : "Master Account"}`}
+                    />
                     <Detail label="Beneficiary IBAN" value={m.beneficiaryIban || "—"} mono />
                     <Detail label="Ordering customer" value={m.orderingCustomer || "—"} />
                     <Detail label="Receiving bank (:57a:)" value={m.receiverBic || "—"} mono />
@@ -680,8 +690,10 @@ export function IncomingSwiftDelivery() {
                     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     {m.messageType === "MT760"
                       ? "An MT760 is a bank guarantee (blocked funds), not a cash transfer. Book it as a pledgeable bank instrument, or recognise it as a specific type below."
-                      : "Recognise this printout as a bank instrument (BG / SBLC / DLC / MTN / Bond) and book it into the customer's Bank Instruments — or, if it is a cash transfer, credit the Master Account."}{" "}
-                    A 0.2% receipt fee applies to the Master Account. The instrument can then be pledged for a treasury
+                      : isPm
+                        ? "This payment was sent to a Paymaster IBAN. Credit it as cash — it lands in the customer's Paymaster account, kept separate from the Master Account."
+                        : "Recognise this printout as a bank instrument (BG / SBLC / DLC / MTN / Bond) and book it into the customer's Bank Instruments — or, if it is a cash transfer, credit the Master Account."}{" "}
+                    A 0.2% receipt fee applies to the Master Account if booked as an instrument. The instrument can then be pledged for a treasury
                     leverage / PPP line.
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -707,7 +719,7 @@ export function IncomingSwiftDelivery() {
                         ) : (
                           <Banknote className="h-4 w-4" />
                         )}
-                        Credit as cash to Master Account
+                        Credit as cash to {destLabel}
                       </Button>
                     )}
                     <SwitchCustomerButton id={m.id} open={reassignOpen === m.id} onToggle={setReassignOpen} />
