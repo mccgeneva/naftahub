@@ -161,9 +161,27 @@ const STATUS_OPTIONS: { value: ApprovalStatus | "all"; label: string }[] = [
   { value: "all", label: "All statuses" },
 ]
 
+function money(n: number, currency?: string | null): string {
+  return `${currency ? `${currency} ` : ""}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+/** An outgoing payment's principal and transaction fee, read from the stored record. */
+function paymentSplit(req: ApprovalRequest): { principal: number; fee: number } | null {
+  if (req.kind !== "payment") return null
+  const rec = (req.payload?.record ?? {}) as { amount?: unknown; fee?: unknown }
+  const principal = Number(rec.amount)
+  const fee = Number(rec.fee)
+  if (!Number.isFinite(principal) || principal <= 0) return null
+  return { principal, fee: Number.isFinite(fee) && fee > 0 ? fee : 0 }
+}
+
 function formatAmount(req: ApprovalRequest): string {
+  // A payment's approval amount is principal + fee; the beneficiary receives
+  // only the principal, so that is the figure to transfer.
+  const split = paymentSplit(req)
+  if (split) return money(split.principal, req.currency)
   if (req.amount == null) return "—"
-  return `${req.currency ? `${req.currency} ` : ""}${req.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return money(req.amount, req.currency)
 }
 
 function formatDate(iso: string): string {
@@ -2161,6 +2179,21 @@ export function PendingApprovals({ initialKind }: { initialKind?: ApprovalKind }
                       </div>
                       <p className="truncate text-sm font-medium text-foreground">{req.title}</p>
                       {req.summary && <p className="text-xs text-muted-foreground text-pretty">{req.summary}</p>}
+                      {(() => {
+                        const split = paymentSplit(req)
+                        if (!split || split.fee <= 0) return null
+                        const rec = (req.payload?.record ?? {}) as { subAccountLabel?: string }
+                        const source = rec.subAccountLabel || "Main account"
+                        return (
+                          <p className="text-xs text-muted-foreground text-pretty">
+                            {"Transfer "}
+                            <span className="font-medium text-foreground">{money(split.principal, req.currency)}</span>
+                            {" · transaction fee "}
+                            <span className="font-medium text-foreground">{money(split.fee, req.currency)}</span>
+                            {` charged separately to ${source}`}
+                          </p>
+                        )
+                      })()}
                       {(() => {
                         // Review flags stamped at submission when a protective
                         // financial gate was tripped but the request was routed
