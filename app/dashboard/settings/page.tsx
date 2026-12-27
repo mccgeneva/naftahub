@@ -166,7 +166,7 @@ export default function SettingsPage() {
               <p className="text-xs text-muted-foreground">NAFTAhub (/:) — Bank Trading Platform</p>
             </div>
             <span className="rounded-md bg-secondary px-2.5 py-1 font-mono text-sm text-foreground">
-              v10.762
+              v14.00
             </span>
           </div>
         </CardContent>
