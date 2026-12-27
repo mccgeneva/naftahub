@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import useSWR from "swr"
-import { ExternalLink, Loader2, Search, ShieldCheck } from "lucide-react"
+import { BookOpen, ExternalLink, Loader2, Search, ShieldCheck } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { DeskLog } from "@/components/desk/desk-panels"
 import { cn } from "@/lib/utils"
 
@@ -14,6 +15,67 @@ const postJson = ([url, body]: [string, unknown]) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }).then((r) => r.json())
+
+type Article = {
+  ok: boolean
+  title?: string
+  author?: string
+  publishedAt?: string | null
+  paragraphs?: string[]
+  error?: string
+}
+
+function ArticleReader({
+  headline,
+  onClose,
+}: {
+  headline: { title: string; link: string; publisher: string } | null
+  onClose: () => void
+}) {
+  const { data, isLoading } = useSWR<Article>(
+    headline ? `/api/desk/article?url=${encodeURIComponent(headline.link)}` : null,
+    getJson,
+    { revalidateOnFocus: false },
+  )
+  const paragraphs = data?.paragraphs ?? []
+
+  return (
+    <Dialog open={!!headline} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex max-h-[88dvh] max-w-2xl flex-col overflow-hidden">
+        <DialogHeader className="shrink-0 text-left">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-primary">
+            {headline?.publisher || "Market news"}
+          </p>
+          <DialogTitle className="text-balance leading-snug">{data?.title || headline?.title}</DialogTitle>
+          <DialogDescription className="font-mono text-[11px]">
+            {[data?.author, data?.publishedAt ? new Date(data.publishedAt).toLocaleString() : ""]
+              .filter(Boolean)
+              .join(" · ") || "MCC Bank Trading Platform System — news reader"}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          {isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Loading article…
+            </div>
+          ) : paragraphs.length === 0 ? (
+            <p className="py-6 text-sm leading-relaxed text-muted-foreground">
+              The full text of this article isn&apos;t available in the reader. The headline above is the summary.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-4 pb-2">
+              {paragraphs.map((p, i) => (
+                <p key={i} className="text-base leading-relaxed text-pretty">
+                  {p}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 function useDebounced(value: string, ms = 400) {
   const [v, setV] = useState(value)
@@ -407,9 +469,11 @@ export function HeadlinesPanel({
     { revalidateOnFocus: false, refreshInterval: 120000 },
   )
   const rows = data?.results ?? []
+  const [reading, setReading] = useState<Headline | null>(null)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <ArticleReader headline={reading} onClose={() => setReading(null)} />
       <SearchBox value={term} onChange={setTerm} placeholder={`Keyword (default: ${symbol})`} label="Search headlines" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Section title={`Headlines · ${q}`}>
@@ -423,18 +487,19 @@ export function HeadlinesPanel({
             <ul className="divide-y divide-border">
               {rows.map((n) => (
                 <li key={n.id} className="px-3 py-2">
-                  <a
-                    href={n.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => log("Desk headline opened", { title: n.title.slice(0, 80) })}
-                    className="group flex items-start gap-2"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      log("Desk headline opened", { title: n.title.slice(0, 80) })
+                      setReading(n)
+                    }}
+                    className="group flex w-full items-start gap-2 text-left"
                   >
                     <span className="min-w-0 flex-1 text-sm leading-snug text-pretty group-hover:text-primary">
                       {n.title}
                     </span>
-                    <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  </a>
+                    <BookOpen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  </button>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                     <span className="uppercase">{n.publisher}</span>
                     {n.publishedAt && <span>· {ago(n.publishedAt)}</span>}
