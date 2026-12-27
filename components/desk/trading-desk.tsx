@@ -222,6 +222,11 @@ export function TradingDesk({ soloPanel, soloSymbol }: { soloPanel?: string; sol
       return
     }
     const parsed = parseDeskCommand(raw)
+    const typedName = parsed.fn?.code === "EQS" && !/^\s*EQS\b/i.test(raw)
+    if (typedName && parsed.arg) {
+      void resolveCompanyName(parsed.arg)
+      return
+    }
     const sym = parsed.symbol ?? layout.symbol
     if (parsed.symbol && parsed.symbol !== layout.symbol) loadSecurity(parsed.symbol)
     if (parsed.fn) {
@@ -242,6 +247,31 @@ export function TradingDesk({ soloPanel, soloSymbol }: { soloPanel?: string; sol
       tone: "ok",
       text: sym === layout.symbol ? `${sym} is already loaded — showing chart.` : `${sym} loaded into chart, news and ticket.`,
     })
+  }
+
+  // A company name ("MICROSOFT") loads its primary listed equity; ambiguous names fall back to the search list.
+  const resolveCompanyName = async (name: string) => {
+    setCmdStatus({ tone: "info", text: `Looking up ${name.toUpperCase()}…` })
+    try {
+      const res = await fetch(`/api/market/search?q=${encodeURIComponent(name)}`)
+      const data = (await res.json()) as { results?: { symbol: string; name: string; type?: string }[] }
+      const rows = data.results ?? []
+      const match = rows.find((r) => r.type === "EQUITY") ?? rows[0]
+      if (!match) {
+        setSearchQuery((p) => ({ q: name.toLowerCase(), n: p.n + 1 }))
+        showPanel("search")
+        setCmdStatus({ tone: "error", text: `No listed security matches "${name}".` })
+        return
+      }
+      loadSecurity(match.symbol)
+      showPanel("chart")
+      log("Desk security loaded by company name", { query: name, symbol: match.symbol })
+      setCmdStatus({ tone: "ok", text: `${match.name} (${match.symbol}) loaded into chart, news and ticket.` })
+    } catch {
+      setSearchQuery((p) => ({ q: name.toLowerCase(), n: p.n + 1 }))
+      showPanel("search")
+      setCmdStatus({ tone: "error", text: `Couldn't look up "${name}" — pick it from the search list.` })
+    }
   }
 
   const runFunction = (fn: DeskFn, sym: string, arg: string, loaded?: string) => {
