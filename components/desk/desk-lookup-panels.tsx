@@ -62,7 +62,7 @@ function ArticleReader({
 
   return (
     <Dialog open={!!headline} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[88dvh] max-w-2xl flex-col overflow-hidden">
+      <DialogContent className="flex h-dvh max-h-dvh w-full max-w-full flex-col gap-3 overflow-hidden rounded-none border-0 p-4 sm:h-auto sm:max-h-[88dvh] sm:max-w-2xl sm:rounded-lg sm:border sm:p-6">
         <DialogHeader className="shrink-0 text-left">
           <p className="font-mono text-[11px] uppercase tracking-wider text-primary">
             {headline?.publisher || "Market news"}
@@ -74,7 +74,7 @@ function ArticleReader({
               .join(" · ") || "MCC Bank Trading Platform System — news reader"}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {isLoading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Loading article…
@@ -89,7 +89,7 @@ function ArticleReader({
                 b.type === "img" ? (
                   <ArticleImage key={i} src={b.src} caption={b.caption} />
                 ) : (
-                  <p key={i} className="text-base leading-relaxed text-pretty">
+                  <p key={i} lang="en" className="hyphens-auto text-justify text-base leading-relaxed [text-align-last:left]">
                     {b.text}
                   </p>
                 ),
