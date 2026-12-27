@@ -155,53 +155,6 @@ function ArticleReader({
             </p>
           ) : (
             <div className="flex flex-col gap-4 pb-2">
-              <section aria-label="Article summary" className="flex flex-col gap-3 rounded-md border border-primary/40 bg-primary/5 p-3">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="summary-lang" className="sr-only">
-                    Summary language
-                  </label>
-                  <select
-                    id="summary-lang"
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                    className="h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-base"
-                  >
-                    {SUMMARY_LANGUAGES.map((l) => (
-                      <option key={l} value={l}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={summarize}
-                    disabled={summarizing}
-                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-4 font-mono text-sm font-semibold uppercase tracking-wide text-primary-foreground disabled:opacity-60"
-                  >
-                    {summarizing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
-                    {summarizing ? "Working" : "Summarize"}
-                  </button>
-                </div>
-                {summaryError ? <p className="text-sm text-destructive">{summaryError}</p> : null}
-                {summary ? (
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-primary">Summary · {language}</p>
-                      <button
-                        type="button"
-                        onClick={copySummary}
-                        className="inline-flex h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm"
-                      >
-                        {copied ? <Check className="size-4 text-primary" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-                        {copied ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                    <p className="whitespace-pre-line text-base leading-relaxed" aria-live="polite">
-                      {summary}
-                    </p>
-                  </div>
-                ) : null}
-              </section>
               {blocks.map((b, i) =>
                 b.type === "img" ? (
                   <ArticleImage key={i} src={b.src} caption={b.caption} />
@@ -211,6 +164,54 @@ function ArticleReader({
                   </p>
                 ),
               )}
+              <section aria-label="Article summary" className="mt-4 flex flex-col gap-3 border-t border-border pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Summary in</span>
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="summary-lang" className="sr-only">
+                      Summary language
+                    </label>
+                    <select
+                      id="summary-lang"
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value)}
+                      className="h-11 max-w-36 cursor-pointer appearance-none bg-transparent px-2 text-right text-base text-foreground underline decoration-border underline-offset-4 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                    >
+                      {SUMMARY_LANGUAGES.map((l) => (
+                        <option key={l} value={l}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={summarize}
+                      disabled={summarizing}
+                      aria-label={summarizing ? "Summarizing" : "Summarize article"}
+                      className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 font-mono text-xs uppercase tracking-wider text-primary transition-colors hover:bg-primary/10 disabled:opacity-60"
+                    >
+                      {summarizing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />}
+                      {summarizing ? "Working" : "Summarize"}
+                    </button>
+                  </div>
+                </div>
+                {summaryError ? <p className="text-sm text-destructive">{summaryError}</p> : null}
+                {summary ? (
+                  <div className="flex flex-col gap-2 border-l-2 border-primary/60 pl-3">
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/90" aria-live="polite">
+                      {summary}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={copySummary}
+                      className="inline-flex h-11 items-center gap-1.5 self-end font-mono text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {copied ? <Check className="size-3.5 text-primary" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+                      {copied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                ) : null}
+              </section>
             </div>
           )}
         </div>
