@@ -81,13 +81,39 @@ const TICKER_ALIASES: Record<string, string> = {
 
 const FN_BY_CODE = new Map(DESK_FUNCTIONS.map((f) => [f.code, f]))
 
+// Bloomberg exchange codes ("VOD LN Equity") mapped to the market-data ticker suffix.
+const EXCHANGE_SUFFIX: Record<string, string> = {
+  US: "", UN: "", UW: "", UQ: "", UA: "", UR: "",
+  LN: ".L", GY: ".DE", GR: ".DE", GF: ".F", FP: ".PA", NA: ".AS", BB: ".BR", SM: ".MC",
+  IM: ".MI", SW: ".SW", SE: ".SW", VX: ".SW", AV: ".VI", ID: ".IR", PL: ".LS",
+  SS: ".ST", DC: ".CO", NO: ".OL", FH: ".HE",
+  JP: ".T", JT: ".T", HK: ".HK", CH: ".SS", CS: ".SZ", KS: ".KS", TT: ".TW",
+  SP: ".SI", AU: ".AX", AT: ".AX", NZ: ".NZ", IN: ".NS", IB: ".BO",
+  CN: ".TO", CT: ".TO", MM: ".MX", BZ: ".SA", SJ: ".JO", AB: ".SR", UH: ".AD", DH: ".AE",
+}
+
+// Bloomberg index tickers ("SPX Index") mapped to market-data index symbols.
+const INDEX_ALIASES: Record<string, string> = {
+  SPX: "^GSPC", INDU: "^DJI", CCMP: "^IXIC", NDX: "^NDX", RTY: "^RUT", VIX: "^VIX",
+  UKX: "^FTSE", DAX: "^GDAXI", CAC: "^FCHI", SX5E: "^STOXX50E", SMI: "^SSMI", IBEX: "^IBEX",
+  FTSEMIB: "FTSEMIB.MI", AEX: "^AEX", NKY: "^N225", HSI: "^HSI", SHCOMP: "000001.SS",
+  KOSPI: "^KS11", AS51: "^AXJO", SENSEX: "^BSESN", NIFTY: "^NSEI", SPTSX: "^GSPTSE",
+}
+
+const CURRENCY_KEYS = new Set(["CRNCY", "CURNCY"])
+const INDEX_KEYS = new Set(["INDEX"])
+
 export type ParsedCommand = { symbol?: string; fn?: DeskFn; arg: string }
 
-/** "TOP CMD", "NSE oil", "AAPL EQUITY DES", "CL1 CMDTY", "HSBC". */
+/**
+ * Accepts Bloomberg syntax: "AAPL US Equity DES <GO>", "VOD LN <Equity> GP",
+ * "SPX Index GP", "EURUSD Curncy", "CL1 Comdty", plus "TOP CMD", "NSE oil", "HSBC".
+ */
 export function parseDeskCommand(raw: string): ParsedCommand {
   const tokens = raw
     .toUpperCase()
-    .replace(/<?\bGO\b>?\s*$/, "")
+    .replace(/[<>]/g, " ")
+    .replace(/\bGO\b\s*$/, "")
     .trim()
     .split(/\s+/)
     .filter(Boolean)
@@ -98,12 +124,41 @@ export function parseDeskCommand(raw: string): ParsedCommand {
     const rest = tokens.slice(1)
     const topSuffix: Record<string, string> = { CMD: "commodities", BON: "bond market", ECO: "economy" }
     if (first.code === "TOP" && rest[0] && topSuffix[rest[0]]) return { fn: first, arg: topSuffix[rest[0]] }
-    return { fn: first, arg: rest.join(" ").toLowerCase() === "" ? "" : rest.join(" ") }
+    return { fn: first, arg: rest.join(" ") }
   }
 
-  const symbol = TICKER_ALIASES[tokens[0]] ?? tokens[0]
+  const ticker = tokens[0]
+  const menuFn = FN_BY_CODE.get("MENU")
+  if (menuFn && tokens.length === 1 && ["HELP", "BLOOMBERG", "BBG", "BLP", "FUNCTIONS"].includes(ticker)) {
+    return { fn: menuFn, arg: "" }
+  }
   let i = 1
-  if (tokens[i] && YELLOW_KEYS.has(tokens[i])) i++
+  let suffix: string | undefined
+  // An exchange code wins over a same-named function only when a yellow key follows ("RY CN Equity").
+  const exch = tokens[i]
+  if (exch && exch in EXCHANGE_SUFFIX && (!FN_BY_CODE.has(exch) || YELLOW_KEYS.has(tokens[i + 1] ?? ""))) {
+    suffix = EXCHANGE_SUFFIX[exch]
+    i++
+  }
+  const yellow = tokens[i] && YELLOW_KEYS.has(tokens[i]) ? tokens[i] : undefined
+  if (yellow) i++
+
+  let symbol: string
+  if (yellow && INDEX_KEYS.has(yellow)) symbol = INDEX_ALIASES[ticker] ?? ticker
+  else if (yellow && CURRENCY_KEYS.has(yellow) && /^[A-Z]{6}$/.test(ticker)) symbol = `${ticker.slice(0, 3)}/${ticker.slice(3)}`
+  else if (TICKER_ALIASES[ticker]) symbol = TICKER_ALIASES[ticker]
+  else if (!yellow && !suffix && INDEX_ALIASES[ticker]) symbol = INDEX_ALIASES[ticker]
+  else symbol = `${ticker}${suffix ?? ""}`
+
   const fn = tokens[i] ? FN_BY_CODE.get(tokens[i]) : undefined
+
+  // A company name ("APPLE", "DEUTSCHE BANK") is not a ticker: search for it instead of loading a dead symbol.
+  const searchFn = FN_BY_CODE.get("EQS")
+  const known = Boolean(yellow || suffix || TICKER_ALIASES[ticker] || INDEX_ALIASES[ticker])
+  const looksLikeName = /^[A-Z]{6,}$/.test(ticker) || (!fn && tokens.length > i)
+  if (searchFn && !known && !fn && looksLikeName) {
+    return { fn: searchFn, arg: raw.replace(/[<>]/g, " ").replace(/\bGO\b\s*$/i, "").trim() }
+  }
+
   return { symbol, fn, arg: tokens.slice(fn ? i + 1 : i).join(" ") }
 }

@@ -229,6 +229,14 @@ export function TradingDesk({ soloPanel, soloSymbol }: { soloPanel?: string; sol
       return
     }
     if (!parsed.symbol) return
+    if (parsed.arg) {
+      setCmdStatus({
+        tone: "error",
+        text: `${sym} loaded, but "${parsed.arg}" isn't a desk function. Try DES, FA, GP, CN, ANR, HP or MENU.`,
+      })
+      showPanel("chart")
+      return
+    }
     showPanel("chart")
     setCmdStatus({
       tone: "ok",
