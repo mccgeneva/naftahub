@@ -132,6 +132,7 @@
   --font-sans: 'Inter', 'Geist', 'Geist Fallback', system-ui, sans-serif;
   --font-mono: 'Geist Mono', 'Geist Mono Fallback', monospace;
   --font-terminal: var(--font-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
+  --font-brand: var(--font-plex-condensed), 'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif;
   --font-serif: var(--font-instrument-serif), 'Georgia', 'Times New Roman', serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);

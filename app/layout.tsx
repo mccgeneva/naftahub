@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, Instrument_Serif, IBM_Plex_Mono } from 'next/font/google'
+import { Inter, Instrument_Serif, IBM_Plex_Mono, IBM_Plex_Sans_Condensed } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from '@/components/ui/sonner'
 import { DebugCaptureListener } from '@/components/debug-capture-listener'
@@ -21,6 +21,12 @@ const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "600"],
   variable: '--font-plex-mono',
+})
+
+const plexCondensed = IBM_Plex_Sans_Condensed({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: '--font-plex-condensed',
 })
 
 export const metadata: Metadata = {
@@ -52,7 +58,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark bg-background">
-      <body className={`${inter.variable} ${instrumentSerif.variable} ${plexMono.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${instrumentSerif.variable} ${plexMono.variable} ${plexCondensed.variable} font-sans antialiased`}>
         {children}
         <DebugCaptureListener />
         <Toaster richColors position="top-right" />

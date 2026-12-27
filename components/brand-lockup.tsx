@@ -9,30 +9,21 @@ type BrandLockupProps = {
 export function BrandLockup({ size = "sm", className, tone = "foreground" }: BrandLockupProps) {
   const large = size === "lg"
   return (
-    <span className={cn("flex items-center gap-2.5", className)}>
+    <span className={cn("flex min-w-0 items-center gap-2.5", className)}>
       <img
         src="/images/mcc-logo.png"
         alt="MCC logo"
-        className={cn("shrink-0 rounded-full object-cover", large ? "h-12 w-12" : "h-9 w-9")}
+        className={cn("shrink-0 rounded-full object-cover", large ? "h-12 w-12" : "h-8 w-8")}
       />
-      <span className="flex min-w-0 flex-col items-start leading-none">
-        <span
-          className={cn(
-            "font-terminal font-semibold uppercase tracking-tight",
-            tone === "sidebar" ? "text-sidebar-foreground" : "text-foreground",
-            large ? "text-xl" : "text-base",
-          )}
-        >
-          MCC Bank
-        </span>
-        <span
-          className={cn(
-            "mt-1 whitespace-nowrap font-terminal uppercase text-muted-foreground",
-            large ? "text-[11px] tracking-[0.2em]" : "text-[9px] tracking-[0.16em]",
-          )}
-        >
-          Trading Platform System <span className="font-semibold text-primary">/:</span>
-        </span>
+      <span
+        className={cn(
+          "min-w-0 whitespace-nowrap font-brand font-semibold leading-none tracking-[0.01em]",
+          tone === "sidebar" ? "text-sidebar-foreground" : "text-foreground",
+          large ? "text-[clamp(17px,4.8vw,28px)]" : "text-[13px]",
+        )}
+      >
+        MCC Bank Trading Platform System
+        <span className="ml-[0.3em] text-primary">/:</span>
       </span>
     </span>
   )
