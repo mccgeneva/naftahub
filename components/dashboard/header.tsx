@@ -8,6 +8,7 @@ import { Bell, User, LogOut, Settings, HelpCircle, Menu, BookOpen, ShieldCheck, 
 import { Button } from "@/components/ui/button"
 import { GlobalSearch } from "./global-search"
 import { PersistentSessionToggleItem } from "./persistent-session-toggle-item"
+import { SwissInheritBadge } from "@/components/swiss-inherit-badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -450,6 +451,10 @@ export function DashboardHeader() {
                 </button>
               </DropdownMenuItem>
             </form>
+            <DropdownMenuSeparator />
+            <div className="p-2">
+              <SwissInheritBadge compact className="rounded-lg bg-muted/40" />
+            </div>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
