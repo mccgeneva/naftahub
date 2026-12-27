@@ -67,8 +67,8 @@ export default async function LoginPage({
             Registered office: 71-75 Shelton Street, Covent Garden, London, United Kingdom, WC2H 9JQ
           </p>
           <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground text-pretty">
-            Under the umbrella of the Swiss fiduciary holding{" "}
-            <span className="font-medium text-foreground">MCC Holding (MCC Capital)</span>
+            Under the umbrella of the Swiss inherit fiduciary structured platform holding{" "}
+            <span className="font-medium text-foreground">MCC Holding Hong Kong Corp. Ltd.</span>
           </p>
         </div>
 
