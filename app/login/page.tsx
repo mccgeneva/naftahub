@@ -28,6 +28,9 @@ export default async function LoginPage({
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-primary text-balance">
+            MCC Bank Trading Platform system
+          </p>
           <Link href="/" className="mb-6 flex items-center gap-2">
             <img
               src="/images/mcc-logo.png"
@@ -63,6 +66,10 @@ export default async function LoginPage({
         <div className="mt-6 rounded-lg border border-border bg-muted/40 p-4 text-center">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Platform operated by
+          </p>
+          <p className="mt-1 text-sm font-semibold text-foreground">MCC Capital</p>
+          <p className="mt-3 border-t border-border pt-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Platform owned by
           </p>
           <p className="mt-1 text-sm font-semibold text-foreground">NAFTAHUB PLC</p>
           <p className="text-xs text-muted-foreground">Company number 16421621</p>
