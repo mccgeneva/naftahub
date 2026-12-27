@@ -23,10 +23,10 @@ import type { LanguageModel } from "ai"
  */
 
 /** Fast conversational tier — powers the live NQAi assistant. */
-export const NQAI_CHAT_MODEL_ID = process.env.NQAI_MODEL || "claude-sonnet-4-6"
+export const NQAI_CHAT_MODEL_ID = process.env.NQAI_MODEL || "claude-sonnet-5-6"
 
 /** Highest-reasoning tier — powers KYC document analysis and verdicts. */
-export const DOC_ANALYSIS_MODEL_ID = process.env.KYC_MODEL || "claude-opus-4-6"
+export const DOC_ANALYSIS_MODEL_ID = process.env.KYC_MODEL || "claude-opus-5-6"
 
 /** The Anthropic chat model instance (Sonnet) used by NQAi. */
 export function nqaiChatModel() {
