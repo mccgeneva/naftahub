@@ -5,6 +5,7 @@ import { ShieldAlert } from "lucide-react"
 import { LoginForm } from "@/components/login-form"
 import { DownloadAppButton } from "@/components/download-app-button"
 import { BrandLockup } from "@/components/brand-lockup"
+import { SwissInheritBadge } from "@/components/swiss-inherit-badge"
 
 export const metadata: Metadata = {
   title: "Sign In | MCC Trading Platform",
@@ -70,6 +71,7 @@ export default async function LoginPage({
             Under the umbrella of the Swiss inherit fiduciary structured platform holding{" "}
             <span className="font-medium text-foreground">MCC Holding Hong Kong Corp. Ltd.</span>
           </p>
+          <SwissInheritBadge compact className="mt-4" />
         </div>
 
         <RegulatoryDisclaimer id="licensing-disclaimer-title" className="mt-4" />
