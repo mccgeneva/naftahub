@@ -29,6 +29,10 @@ import { EQUITY_RATE_AT_MIN_LTV, EQUITY_RATE_AT_MAX_LTV, PPI_RATE } from "@/lib/
 import { DEBIT_INTEREST_SCALE } from "@/lib/leverage-rates"
 import { ACQUISITION_FEE_RATES, MCC_BENEFIT_SHARE, CLIENT_BENEFIT_SHARE } from "@/lib/instrument-marketplace"
 import { DEFAULT_FEE_TIERS, formatTierRange } from "@/lib/tiered-fees"
+import { GATEWAY_TERMINATION_FEE } from "@/lib/gateway-catalog"
+import { CARD_TRANSACTION_FEE_RATE } from "@/lib/card-transaction-fees"
+import { SKR_EXPERTISE_RATE } from "@/lib/skr-expertise"
+import { DEFAULT_PAYMASTER_SHARE } from "@/lib/paymaster"
 
 /**
  * The marginal tiered transaction-fee brackets (default table — the admin may
@@ -69,7 +73,7 @@ export const COST_CATALOGUE_META = {
   title: "Terms & Costs — Complete Fee Catalogue",
   subtitle:
     "A certified, self-explanatory schedule of every fee, charge and interest rate that can apply across the platform, and exactly when each one applies.",
-  version: "Version 1.2",
+  version: "Version 1.3",
   effectiveDate: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }),
   legalEntity: "MCC Capital — software platform operator",
   address: "Rue du Rhone 14, 1204 Geneva, Switzerland",
@@ -88,6 +92,12 @@ export interface CatalogueRevision {
  * past one — whenever a rate changes and the version is bumped).
  */
 export const COST_CATALOGUE_REVISIONS: CatalogueRevision[] = [
+  {
+    version: "Version 1.3",
+    date: COST_CATALOGUE_META.effectiveDate,
+    summary:
+      "Added the Paymaster account section (separate ledger, fees charged to the Paymaster balance, refunds returned to it, revenue share). Clarified that the incoming fee applies to every credit, including transfers between your own accounts. Added the payment-gateway account termination fee, the card transaction fee, the inbound bank-instrument receipt fee (BG/SBLC/DLC/MTN/Bond) and the SKR expertise/evaluation/audit cost.",
+  },
   {
     version: "Version 1.2",
     date: COST_CATALOGUE_META.effectiveDate,
@@ -179,7 +189,12 @@ export const COST_SECTIONS: CostSection[] = [
       {
         item: "Incoming payment / credit",
         fee: "Marginal tiered — see the rate ladder below",
-        when: "Deducted from every incoming credit (bank/SWIFT deposit, gateway collection or matched inbound payment). Each portion of the amount is charged at its own tier's rate.",
+        when: "Charged on every incoming credit (bank/SWIFT deposit, gateway collection or matched inbound payment), including funds sent between two accounts you own. The full amount is credited and the fee appears as its own line. Each portion of the amount is charged at its own tier's rate.",
+      },
+      {
+        item: "Returned or rejected payment",
+        fee: "Principal and fee refunded",
+        when: "If an administrator rejects or returns an outgoing payment, the amount and its fee are credited back to the account the payment left from (Master Account or Paymaster account).",
       },
       {
         item: "Instant internal transfer",
@@ -226,6 +241,16 @@ export const COST_SECTIONS: CostSection[] = [
         item: "Add a bank account via Payment Gateway",
         fee: eur(GATEWAY_ACCOUNT_FEE),
         when: "One-time fee each time a virtual IBAN, collection or multi-currency account is added.",
+      },
+      {
+        item: "Close a Payment Gateway bank account",
+        fee: eur(GATEWAY_TERMINATION_FEE),
+        when: "One-time termination fee charged when you close or delete a gateway account (including a still-pending request). Funds already received were swept to the Master Account and are not affected.",
+      },
+      {
+        item: "Card transaction",
+        fee: `${pct(CARD_TRANSACTION_FEE_RATE)} of the amount`,
+        when: "Charged to the Master Account, in the transaction currency, with every recorded card transaction.",
       },
       {
         item: "Virtual card issuance",
@@ -291,9 +316,14 @@ export const COST_SECTIONS: CostSection[] = [
         when: "Outright purchase — full ownership transfers to you (no benefit split).",
       },
       {
-        item: "Inbound MT760 guarantee receipt",
+        item: "Inbound instrument receipt (MT760, BG, SBLC, DLC, MTN, Bond)",
         fee: `${pct(MT760_RECEIPT_FEE_RATE)} of face value`,
-        when: "Charged when an inbound MT760 blocked-funds guarantee is received and booked into your Bank Instruments as pledgeable collateral.",
+        when: "Charged when an inbound SWIFT instrument (including an MT760 blocked-funds guarantee) is verified by an administrator and booked into your Bank Instruments. The booking is refused if the fee cannot be covered by your balance and authorized overdraft.",
+      },
+      {
+        item: "SKR expertise / evaluation / audit",
+        fee: `SKR face value × ${pct(SKR_EXPERTISE_RATE, 4)} × (trade score + 1) ÷ 1.5`,
+        when: "Charged only when you accept the administrator's assessment. The SKR is then booked as pledgeable collateral at its assessed value.",
       },
       {
         item: "Instrument transformation / upgrade",
@@ -461,6 +491,31 @@ export const COST_SECTIONS: CostSection[] = [
       },
     ],
     note: "Cashback is set by the administrator globally, per product type, or per customer (the most specific rule applies). When a cashback applies, the original fee, the cashback percentage and the net amount charged are shown before you confirm and recorded in your transaction history, statements and audit log.",
+  },
+  {
+    id: "paymaster",
+    number: "13",
+    title: "Paymaster Accounts",
+    intro:
+      "A Paymaster account is a separate ledger with its own IBAN, kept apart from the Master Account. Funds received into it stay there and can be used as the source for outgoing payments.",
+    rows: [
+      {
+        item: "Incoming funds to a Paymaster IBAN",
+        fee: "Marginal tiered — same ladder as section 02",
+        when: "The full amount is credited to the Paymaster account once an administrator verifies the payment; the incoming fee is charged to the Paymaster balance as its own line.",
+      },
+      {
+        item: "Outgoing payment from a Paymaster account",
+        fee: "Marginal tiered — same ladder as section 02",
+        when: "The beneficiary receives the full amount. The fee is charged separately to the Paymaster balance, not added to the transfer. A payment to your own platform IBAN is also charged the incoming fee on arrival.",
+      },
+      {
+        item: "Paymaster revenue share",
+        fee: `${pct(DEFAULT_PAYMASTER_SHARE, 0)} of fees from linked customers (default)`,
+        when: "Paid to the paymaster on platform fees generated by the customers linked to their account. The administrator may set a different share in the paymaster agreement.",
+      },
+    ],
+    note: "Paymaster balances are not mixed with the Master Account. Refunds of returned Paymaster payments go back to the Paymaster account.",
   },
 ]
 
