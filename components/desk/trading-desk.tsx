@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import useSWR from "swr"
-import { Maximize2, Minimize2, Terminal } from "lucide-react"
+import { ExternalLink, Maximize2, Minimize2, Terminal } from "lucide-react"
 import { useCurrentUser } from "@/lib/use-current-user"
 import { useActivityLog } from "@/components/activity-tracker"
 import { useMarketQuotes } from "@/lib/use-market"
@@ -57,7 +57,10 @@ const GRID_CLASS: Record<DeskTiles, string> = {
 
 const panelMeta = (id: DeskPanelId) => DESK_PANELS.find((p) => p.id === id)!
 
-export function TradingDesk() {
+const isPanelId = (v: string | undefined): v is DeskPanelId => !!v && DESK_PANELS.some((p) => p.id === v)
+
+export function TradingDesk({ soloPanel, soloSymbol }: { soloPanel?: string; soloSymbol?: string } = {}) {
+  const solo = isPanelId(soloPanel) ? soloPanel : null
   const user = useCurrentUser()
   const activity = useActivityLog()
   const log = useCallback<DeskLog>(
@@ -73,14 +76,17 @@ export function TradingDesk() {
   useEffect(() => {
     if (!loadedRef.current && data?.ok && data.layout) {
       loadedRef.current = true
-      setLayout(normalizeDeskLayout(data.layout))
+      const restored = normalizeDeskLayout(data.layout)
+      setLayout(solo && soloSymbol ? normalizeDeskLayout({ ...restored, symbol: soloSymbol }) : restored)
     }
-  }, [data])
+  }, [data, solo, soloSymbol])
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const update = useCallback((patch: Partial<DeskLayout>, audit?: string) => {
     setLayout((prev) => {
       const next = normalizeDeskLayout({ ...prev, ...patch })
+      // A popped-out window must never overwrite the saved main-desk layout.
+      if (solo) return next
       if (saveTimer.current) clearTimeout(saveTimer.current)
       saveTimer.current = setTimeout(() => {
         void fetch("/api/desk/layout", {
@@ -97,7 +103,7 @@ export function TradingDesk() {
         tiles: patch.tiles,
         slots: patch.slots?.join(","),
       })
-  }, [log])
+  }, [log, solo])
 
   const [activeSlot, setActiveSlot] = useState(0)
   const [maximized, setMaximized] = useState<number | null>(null)
@@ -150,6 +156,7 @@ export function TradingDesk() {
 
   // F1–F11 place the matching function into the focused panel; Esc restores the grid.
   useEffect(() => {
+    if (solo) return
     const onKey = (e: KeyboardEvent) => {
       const m = /^F([1-9]|1[0-2])$/.exec(e.key)
       if (m) {
@@ -164,7 +171,16 @@ export function TradingDesk() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [visible, focusSlot, setSlotPanel])
+  }, [visible, focusSlot, setSlotPanel, solo])
+
+  const popOut = useCallback(
+    (id: DeskPanelId) => {
+      const url = `/dashboard/desk?solo=${id}&symbol=${encodeURIComponent(layout.symbol)}`
+      window.open(url, `nqai-desk-${id}`, "popup,width=960,height=720")
+      log(`Desk panel ${panelMeta(id).label} popped out`, { panel: id, symbol: layout.symbol })
+    },
+    [layout.symbol, log],
+  )
 
   const showPanel = useCallback(
     (panel: DeskPanelId) => {
@@ -297,6 +313,23 @@ export function TradingDesk() {
 
   const q = quotes[layout.symbol]
   const decimals = DESK_UNIVERSE.find((i) => i.symbol === layout.symbol)?.decimals ?? 2
+
+  if (solo) {
+    return (
+      <div className="terminal-desk -m-4 flex h-[calc(100dvh-4rem)] flex-col gap-2 p-2 md:-m-6">
+        <div className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 font-mono">
+          <span className="text-xs font-semibold uppercase text-primary">
+            {panelMeta(solo).key} {panelMeta(solo).label}
+          </span>
+          <span className="text-xs text-foreground">{layout.symbol}</span>
+          <span className="ml-auto text-xs tabular-nums text-foreground">{fmtPrice(q?.price, decimals)}</span>
+        </div>
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
+          {renderPanel(solo)}
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="terminal-desk -m-4 flex min-h-[calc(100dvh-8rem)] flex-col gap-3 p-3 md:-m-6 md:p-4">
@@ -466,8 +499,17 @@ export function TradingDesk() {
                 <span className="truncate text-[11px] text-muted-foreground">{panelMeta(id).desc}</span>
                 <button
                   type="button"
-                  onClick={() => setMaximized(maximized === slot ? null : slot)}
+                  onClick={() => popOut(id)}
                   className="ml-auto rounded p-1 text-muted-foreground hover:text-foreground"
+                  aria-label={`Open ${panelMeta(id).label} in a new window`}
+                  title="Open in a new window (multi-monitor)"
+                >
+                  <ExternalLink className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMaximized(maximized === slot ? null : slot)}
+                  className="rounded p-1 text-muted-foreground hover:text-foreground"
                   aria-label={maximized === slot ? "Restore panel" : "Maximize panel"}
                 >
                   {maximized === slot ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
@@ -480,8 +522,8 @@ export function TradingDesk() {
       </div>
 
       <p className="hidden font-mono text-[10px] text-muted-foreground lg:block">
-        F1–F12 panels · MENU lists all codes · Esc restore · type a security, ISIN or code then GO · layout saves
-        automatically
+        F1–F12 panels · MENU lists all codes · Esc restore · pop any panel out to another monitor · type a security,
+        ISIN or code then GO · layout saves automatically
       </p>
 
       <InstrumentInspector
