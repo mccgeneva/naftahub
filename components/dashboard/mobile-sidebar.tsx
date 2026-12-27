@@ -43,6 +43,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { SheetClose } from "@/components/ui/sheet"
 import { useIsAdmin } from "@/lib/use-current-user"
 import { useTierCapabilities } from "@/lib/use-tier-capabilities"
+import { BrandLockup } from "@/components/brand-lockup"
 
 type NavItem = {
   title: string
@@ -161,16 +162,8 @@ export function MobileSidebar() {
         {/* SheetClose closes the mobile menu when the logo is tapped so the overlay
             never lingers and blocks the page after navigating. */}
         <SheetClose asChild>
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <img
-              src="/images/mcc-logo.png"
-              alt="MCC Capital logo"
-              className="h-9 w-9 rounded-full object-cover"
-            />
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold text-sidebar-foreground">MCC Capital</span>
-              <span className="text-[10px] text-muted-foreground">Swiss Banking</span>
-            </div>
+          <Link href="/dashboard">
+            <BrandLockup tone="sidebar" />
           </Link>
         </SheetClose>
       </div>

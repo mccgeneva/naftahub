@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { RegulatoryDisclaimer } from "@/components/regulatory-disclaimer"
+import { BrandLockup } from "@/components/brand-lockup"
 
 const features = [
   {
@@ -133,15 +134,8 @@ export default function LandingPage() {
       <nav className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between">
-            <Link href="/" className="flex items-center gap-2">
-              <img
-                src="/images/mcc-logo.png"
-                alt="MCC Capital logo"
-                className="h-9 w-9 rounded-full object-cover"
-              />
-              <span className="text-lg font-semibold text-foreground">
-                MCC Capital
-              </span>
+            <Link href="/">
+              <BrandLockup />
             </Link>
             <div className="hidden md:flex items-center gap-6">
               <Link

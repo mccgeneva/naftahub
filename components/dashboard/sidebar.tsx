@@ -45,6 +45,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { useIsAdmin } from "@/lib/use-current-user"
 import { useTierCapabilities } from "@/lib/use-tier-capabilities"
+import { BrandLockup } from "@/components/brand-lockup"
 
 type NavItem = {
   title: string
@@ -185,16 +186,8 @@ export function DashboardSidebar() {
       {/* Logo Section */}
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         {!collapsed && (
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <img
-              src="/images/mcc-logo.png"
-              alt="MCC Capital logo"
-              className="h-9 w-9 rounded-full object-cover"
-            />
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold text-sidebar-foreground">MCC Capital</span>
-              <span className="text-[10px] text-muted-foreground">Swiss Banking</span>
-            </div>
+          <Link href="/dashboard">
+            <BrandLockup tone="sidebar" />
           </Link>
         )}
         {collapsed && (
