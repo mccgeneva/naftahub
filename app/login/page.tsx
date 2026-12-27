@@ -68,7 +68,7 @@ export default async function LoginPage({
           </p>
           <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground text-pretty">
             Under the umbrella of the Swiss fiduciary holding{" "}
-            <span className="font-medium text-foreground">MCC Holding (MCC Capital)</span>
+            <span className="font-medium text-foreground">MCC Holding Hong Kong Corp. Ltd.</span>
           </p>
         </div>
 
