@@ -22,7 +22,27 @@ type Article = {
   author?: string
   publishedAt?: string | null
   paragraphs?: string[]
+  blocks?: Array<{ type: "p"; text: string } | { type: "img"; src: string; caption: string }>
   error?: string
+}
+
+function ArticleImage({ src, caption }: { src: string; caption: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  return (
+    <figure className="flex flex-col gap-1.5">
+      {/* eslint-disable-next-line @next/next/no-img-element -- remote article media of unknown dimensions */}
+      <img
+        src={src}
+        alt={caption || "Article image"}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-full rounded-md border border-border bg-muted object-cover"
+      />
+      {caption ? <figcaption className="text-xs leading-relaxed text-muted-foreground">{caption}</figcaption> : null}
+    </figure>
+  )
 }
 
 function ArticleReader({
@@ -38,6 +58,7 @@ function ArticleReader({
     { revalidateOnFocus: false },
   )
   const paragraphs = data?.paragraphs ?? []
+  const blocks = data?.blocks ?? paragraphs.map((text) => ({ type: "p" as const, text }))
 
   return (
     <Dialog open={!!headline} onOpenChange={(o) => !o && onClose()}>
@@ -58,17 +79,21 @@ function ArticleReader({
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Loading article…
             </div>
-          ) : paragraphs.length === 0 ? (
+          ) : blocks.length === 0 ? (
             <p className="py-6 text-sm leading-relaxed text-muted-foreground">
               The full text of this article isn&apos;t available in the reader. The headline above is the summary.
             </p>
           ) : (
             <div className="flex flex-col gap-4 pb-2">
-              {paragraphs.map((p, i) => (
-                <p key={i} className="text-base leading-relaxed text-pretty">
-                  {p}
-                </p>
-              ))}
+              {blocks.map((b, i) =>
+                b.type === "img" ? (
+                  <ArticleImage key={i} src={b.src} caption={b.caption} />
+                ) : (
+                  <p key={i} className="text-base leading-relaxed text-pretty">
+                    {b.text}
+                  </p>
+                ),
+              )}
             </div>
           )}
         </div>
