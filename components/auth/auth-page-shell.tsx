@@ -14,6 +14,9 @@ export function AuthPageShell({
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-primary text-balance">
+            MCC Bank Trading Platform system
+          </p>
           <Link href="/login" className="mb-6 flex items-center gap-2">
             <img src="/images/mcc-logo.png" alt="MCC Capital logo" className="h-12 w-12 rounded-full object-cover" />
             <div className="flex flex-col items-start">
