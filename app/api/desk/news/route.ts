@@ -39,7 +39,7 @@ export async function GET(request: Request) {
         .map((n) => ({
           id: n.uuid ?? n.link!,
           title: n.title!,
-          publisher: n.publisher ?? "",
+          publisher: /yahoo/i.test(n.publisher ?? "") ? "Wire" : (n.publisher ?? ""),
           link: n.link!,
           publishedAt: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toISOString() : null,
           tickers: (n.relatedTickers ?? []).slice(0, 4),
