@@ -149,6 +149,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-swiss: oklch(0.45 0.15 22);
+  --color-swiss-foreground: oklch(0.99 0 0);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
