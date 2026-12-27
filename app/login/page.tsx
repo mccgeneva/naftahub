@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import { ShieldAlert } from "lucide-react"
 import { LoginForm } from "@/components/login-form"
 import { DownloadAppButton } from "@/components/download-app-button"
+import { BrandLockup } from "@/components/brand-lockup"
 
 export const metadata: Metadata = {
   title: "Sign In | MCC Trading Platform",
@@ -28,19 +29,8 @@ export default async function LoginPage({
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-primary text-balance">
-            MCC Bank Trading Platform system
-          </p>
-          <Link href="/" className="mb-6 flex items-center gap-2">
-            <img
-              src="/images/mcc-logo.png"
-              alt="MCC Capital logo"
-              className="h-12 w-12 rounded-full object-cover"
-            />
-            <div className="flex flex-col items-start">
-              <span className="text-lg font-semibold text-foreground">MCC Capital</span>
-              <span className="text-[10px] text-muted-foreground">Swiss Banking</span>
-            </div>
+          <Link href="/" className="mb-6">
+            <BrandLockup size="lg" />
           </Link>
           <h1 className="text-2xl font-bold text-foreground text-balance">Sign in to your account</h1>
           <p className="mt-2 text-sm text-muted-foreground text-pretty">
