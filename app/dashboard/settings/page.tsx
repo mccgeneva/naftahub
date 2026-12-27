@@ -163,7 +163,8 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between">
             <div>
               <Label>Version</Label>
-              <p className="text-xs text-muted-foreground">NAFTAhub (/:) — Bank Trading Platform</p>
+              <p className="text-sm font-medium text-foreground">MCC Bank Trading Platform</p>
+              <p className="text-xs text-muted-foreground">Powered by NAFTAhub (/:) ©</p>
             </div>
             <span className="rounded-md bg-secondary px-2.5 py-1 font-mono text-sm text-foreground">
               v14.00
