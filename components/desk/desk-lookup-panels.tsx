@@ -3,7 +3,25 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import useSWR from "swr"
-import { BookOpen, ExternalLink, Loader2, Search, ShieldCheck } from "lucide-react"
+import { BookOpen, Check, Copy, ExternalLink, Loader2, Search, ShieldCheck, Sparkles } from "lucide-react"
+
+const SUMMARY_LANGUAGES = [
+  "English",
+  "Italiano",
+  "Français",
+  "Deutsch",
+  "Español",
+  "Português",
+  "Nederlands",
+  "Русский",
+  "العربية",
+  "中文",
+  "日本語",
+  "한국어",
+  "हिन्दी",
+  "Türkçe",
+  "Polski",
+]
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { DeskLog } from "@/components/desk/desk-panels"
 import { cn } from "@/lib/utils"
@@ -60,6 +78,58 @@ function ArticleReader({
   const paragraphs = data?.paragraphs ?? []
   const blocks = data?.blocks ?? paragraphs.map((text) => ({ type: "p" as const, text }))
 
+  const [language, setLanguage] = useState("English")
+  const [summary, setSummary] = useState<string | null>(null)
+  const [summarizing, setSummarizing] = useState(false)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    setSummary(null)
+    setSummaryError(null)
+    setCopied(false)
+  }, [headline?.link])
+
+  async function summarize() {
+    setSummarizing(true)
+    setSummaryError(null)
+    setCopied(false)
+    try {
+      const text = blocks
+        .filter((b): b is { type: "p"; text: string } => b.type === "p")
+        .map((b) => b.text)
+        .join("\n\n")
+      const res = await fetch("/api/desk/summarize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: data?.title || headline?.title || "", text, language }),
+      })
+      const json = (await res.json()) as { summary?: string; error?: string }
+      if (!res.ok || !json.summary) throw new Error(json.error || "The summary could not be generated.")
+      setSummary(json.summary)
+    } catch (err) {
+      setSummaryError(err instanceof Error ? err.message : "The summary could not be generated.")
+    } finally {
+      setSummarizing(false)
+    }
+  }
+
+  async function copySummary() {
+    if (!summary) return
+    try {
+      await navigator.clipboard.writeText(summary)
+    } catch {
+      const ta = document.createElement("textarea")
+      ta.value = summary
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand("copy")
+      ta.remove()
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   return (
     <Dialog open={!!headline} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex h-dvh max-h-dvh w-full max-w-full flex-col gap-3 overflow-hidden rounded-none border-0 p-4 sm:h-auto sm:max-h-[88dvh] sm:max-w-2xl sm:rounded-lg sm:border sm:p-6">
@@ -85,6 +155,53 @@ function ArticleReader({
             </p>
           ) : (
             <div className="flex flex-col gap-4 pb-2">
+              <section aria-label="Article summary" className="flex flex-col gap-3 rounded-md border border-primary/40 bg-primary/5 p-3">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="summary-lang" className="sr-only">
+                    Summary language
+                  </label>
+                  <select
+                    id="summary-lang"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-base"
+                  >
+                    {SUMMARY_LANGUAGES.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={summarize}
+                    disabled={summarizing}
+                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-4 font-mono text-sm font-semibold uppercase tracking-wide text-primary-foreground disabled:opacity-60"
+                  >
+                    {summarizing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+                    {summarizing ? "Working" : "Summarize"}
+                  </button>
+                </div>
+                {summaryError ? <p className="text-sm text-destructive">{summaryError}</p> : null}
+                {summary ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-primary">Summary · {language}</p>
+                      <button
+                        type="button"
+                        onClick={copySummary}
+                        className="inline-flex h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm"
+                      >
+                        {copied ? <Check className="size-4 text-primary" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                    <p className="whitespace-pre-line text-base leading-relaxed" aria-live="polite">
+                      {summary}
+                    </p>
+                  </div>
+                ) : null}
+              </section>
               {blocks.map((b, i) =>
                 b.type === "img" ? (
                   <ArticleImage key={i} src={b.src} caption={b.caption} />
