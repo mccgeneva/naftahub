@@ -1,5 +1,6 @@
 "use client"
 
+import { ActivePlanCard } from "@/components/dashboard/active-plan-card"
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -245,13 +246,7 @@ export function MobileSidebar() {
 
       {/* Account Tier */}
       <div className="shrink-0 border-t border-sidebar-border p-4">
-        <div className="rounded-lg bg-gradient-to-r from-primary/20 to-primary/5 p-3">
-          <div className="flex items-center gap-2">
-            <Badge className="bg-primary text-primary-foreground text-[10px]">PRO</Badge>
-            <span className="text-xs text-sidebar-foreground">Active Plan</span>
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground">Unlimited trading volume</p>
-        </div>
+  <ActivePlanCard />
 
         {/* Stay signed in — session preference, right next to Sign out */}
         <div className="mt-3 rounded-lg border border-sidebar-border p-2">
