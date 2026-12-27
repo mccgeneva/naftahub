@@ -187,7 +187,7 @@ export function TradingConsole({ initialDeals = [] }: { initialDeals?: SpotDeal[
       <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-card px-3 text-[10px] text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Activity className="h-3 w-3 text-success" />
-          Market data live · Yahoo Finance
+          Market data live · Exchange feed
         </span>
         <span className="hidden sm:inline">NAFTAhub Terminal · MCC Capital</span>
       </div>

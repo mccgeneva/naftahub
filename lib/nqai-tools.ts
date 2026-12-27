@@ -264,7 +264,7 @@ export function createNqaiTools(ctx: NqaiToolContext = {}) {
                 fiftyTwoWeekHigh: (m?.fiftyTwoWeekHigh ?? null) as number | null,
                 fiftyTwoWeekLow: (m?.fiftyTwoWeekLow ?? null) as number | null,
                 asOf: time ? new Date(time * 1000).toISOString() : null,
-                source: "Yahoo Finance (exchange data, may be delayed up to 15 min)",
+                source: "Exchange market data (may be delayed up to 15 min)",
               }
             } catch {
               // try next host
