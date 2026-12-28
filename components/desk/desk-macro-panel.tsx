@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { downloadFile } from "@/lib/download-file"
 import type { DeskLog } from "@/components/desk/desk-panels"
 import type { MacroReport } from "@/app/api/desk/macro/route"
+import { DriverBalance, FeaturedChart, PerformanceBars, ProbabilityColumns } from "@/components/desk/desk-macro-charts"
 
 const LANGUAGES = [
   "English",
@@ -88,24 +89,6 @@ function Section({ title, items }: { title: string; items: Item[] }) {
         </article>
       ))}
     </section>
-  )
-}
-
-function Meter({ label, value }: { label: string; value: number }) {
-  const v = Math.max(0, Math.min(100, Math.round(value)))
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between font-mono text-[11px]">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="tabular-nums">{v}%</span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn("h-full rounded-full", v >= 60 ? "bg-red-500" : v >= 35 ? "bg-amber-500" : "bg-emerald-500")}
-          style={{ width: `${v}%` }}
-        />
-      </div>
-    </div>
   )
 }
 
@@ -353,6 +336,11 @@ export function MacroReportPanel({ log }: { log: DeskLog }) {
                 ))}
               </div>
 
+              <div className="grid gap-3 md:grid-cols-2">
+                <FeaturedChart snapshot={data.snapshot} />
+                <PerformanceBars snapshot={data.snapshot} />
+              </div>
+
               <section className="flex flex-col gap-1.5 rounded-md border border-border border-l-4 border-l-red-500 bg-background p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">Top story</span>
@@ -375,6 +363,7 @@ export function MacroReportPanel({ log }: { log: DeskLog }) {
 
               <section className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
                 <h3 className="font-mono text-[11px] uppercase tracking-widest text-primary">Gold impact matrix</h3>
+                <DriverBalance drivers={r.goldMatrix} />
                 <ul className="flex flex-col">
                   {r.goldMatrix.map((g, i) => (
                     <li key={i} className="flex flex-col gap-0.5 border-t border-border py-2 first:border-0 first:pt-0">
@@ -419,9 +408,13 @@ export function MacroReportPanel({ log }: { log: DeskLog }) {
                     <span className="text-sm font-semibold">{r.regime.name}</span>
                     <span className="text-xs leading-relaxed text-muted-foreground">{r.regime.justification}</span>
                   </div>
-                  <Meter label="Crisis escalation" value={r.probabilities.crisis} />
-                  <Meter label="Stagflation" value={r.probabilities.stagflation} />
-                  <Meter label="Policy compression" value={r.probabilities.policyCompression} />
+                  <ProbabilityColumns
+                    items={[
+                      { label: "Crisis escalation", value: r.probabilities.crisis },
+                      { label: "Stagflation", value: r.probabilities.stagflation },
+                      { label: "Policy compression", value: r.probabilities.policyCompression },
+                    ]}
+                  />
                 </section>
               </div>
 
