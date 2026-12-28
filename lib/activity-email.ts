@@ -95,16 +95,22 @@ export function shouldEmail(activity: ActivityLog): boolean {
     return false
   }
 
+  // The Trading Desk screen logs every panel switch, function key, layout change
+  // and security lookup as "Desk …". These are screen navigation, not operations.
+  // Checked before the security rule because lookups read "Desk loaded security X",
+  // which would otherwise match /security/. Genuine desk failures still email.
+  // Real desk requests are logged as "Trading Desk acquisition …" and still email.
+  if (
+    category === "Trading Desk" &&
+    /^Desk\b/i.test(action) &&
+    !/\b(failed|error|declined|blocked|unauthor)/i.test(action)
+  ) {
+    return false
+  }
+
   // Every other security / failure / error event ALWAYS notifies.
   if (ALWAYS_EMAIL_PATTERNS.some((re) => re.test(action) || re.test(category))) {
     return true
-  }
-  // The Trading Desk screen logs every panel switch, function key, layout change
-  // and security lookup as "Desk …". These are screen navigation, not operations,
-  // and emailed one message per click. Real desk requests are logged server-side
-  // as "Trading Desk acquisition …" and still email.
-  if (category === "Trading Desk" && /^Desk\b/i.test(action)) {
-    return false
   }
   return !NOISE_ACTION_PATTERNS.some((re) => re.test(action))
 }
