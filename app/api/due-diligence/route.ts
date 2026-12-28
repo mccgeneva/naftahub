@@ -6,6 +6,7 @@ import { docAnalysisModel, nqaiChatModel } from "@/lib/ai-models"
 import { readLedgerEntries } from "@/lib/ledger-db"
 import { resolveDataOwnerIdFor } from "@/lib/session-user"
 import { persistActivityEvent } from "@/lib/activity-persist"
+import { ddMediaType, toDdModelPart, validateDdFiles } from "@/lib/dd-documents"
 import {
   insertDueDiligence,
   listDueDiligenceForUser,
@@ -22,9 +23,6 @@ export const maxDuration = 180
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Safari/537.36"
-const MAX_FILES = 4
-const MAX_FILE_BYTES = 10 * 1024 * 1024
-const ALLOWED_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"])
 
 const clip = (v: FormDataEntryValue | null, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
@@ -161,10 +159,20 @@ export async function POST(req: Request) {
   }
 
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0)
-  if (files.length > MAX_FILES) return NextResponse.json({ error: `Attach at most ${MAX_FILES} documents.` }, { status: 400 })
-  for (const f of files) {
-    if (!ALLOWED_TYPES.has(f.type)) return NextResponse.json({ error: `${f.name}: only PDF, JPG, PNG or WEBP.` }, { status: 400 })
-    if (f.size > MAX_FILE_BYTES) return NextResponse.json({ error: `${f.name} is larger than 10 MB.` }, { status: 400 })
+  const invalidFiles = validateDdFiles(files)
+  if (invalidFiles) return NextResponse.json({ error: invalidFiles }, { status: 400 })
+
+  let inspections: { check: string; status: string; detail: string }[] = []
+  try {
+    const raw = JSON.parse(clip(form.get("inspections"), 20000) || "[]")
+    if (Array.isArray(raw)) {
+      inspections = raw
+        .filter((i) => i && typeof i.check === "string" && typeof i.detail === "string")
+        .slice(0, 40)
+        .map((i) => ({ check: String(i.check).slice(0, 120), status: String(i.status ?? "info").slice(0, 8), detail: String(i.detail).slice(0, 300) }))
+    }
+  } catch {
+    inspections = []
   }
 
   const audit: DdAuditStep[] = []
@@ -190,6 +198,19 @@ export async function POST(req: Request) {
     detail: files.length ? `${files.length} document(s) analysed: ${files.map((f) => f.name).join(", ")}.` : "No documents were attached.",
     at: now(),
   })
+  if (inspections.length) {
+    const failed = inspections.filter((i) => i.status === "fail").length
+    const warned = inspections.filter((i) => i.status === "warn").length
+    audit.push({
+      check: "Machine document inspection",
+      status: "done",
+      detail: `${inspections.length} automated check(s): ${failed} failed, ${warned} warning(s). ${inspections
+        .filter((i) => i.status === "fail" || i.status === "warn")
+        .map((i) => `${i.check}: ${i.detail}`)
+        .join(" ")}`.trim(),
+      at: now(),
+    })
+  }
 
   const [publicRecords, history] = await Promise.all([
     searchPublicRecords(subject.name, subject.country ?? ""),
@@ -217,7 +238,10 @@ export async function POST(req: Request) {
 SUBJECT (${subject.type}):
 ${JSON.stringify(subject, null, 2)}
 
-ATTACHED DOCUMENTS: ${files.length ? files.map((f) => `${f.name} (${f.type})`).join(", ") : "none"}
+ATTACHED DOCUMENTS: ${files.length ? files.map((f) => `${f.name} (${ddMediaType(f) ?? f.type})`).join(", ") : "none"}
+
+MACHINE DOCUMENT INSPECTION (deterministic checks run by the platform — MRZ check digits, expiry, cross-document consistency):
+${inspections.length ? inspections.map((i) => `[${i.status.toUpperCase()}] ${i.check}: ${i.detail}`).join("\n") : "Not run."}
 
 PUBLIC NEWS — ADVERSE-KEYWORD SEARCH:
 ${redFlags.length ? redFlags.map((r) => `${r.date} — ${r.title}`).join("\n") : publicRecords.redFlags === null ? "Search unavailable." : "No results."}
@@ -231,9 +255,7 @@ ${history ? history.summary : "Unavailable."}
 ${JSON_SHAPE}`
 
   const content: Exclude<ModelMessage, { role: "system" }>["content"] = [{ type: "text", text: evidence }]
-  for (const f of files) {
-    content.push({ type: "file", data: new Uint8Array(await f.arrayBuffer()), mediaType: f.type, filename: f.name })
-  }
+  for (const f of files) content.push(await toDdModelPart(f))
 
   let report: DdReport | null = null
   let lastError = ""
@@ -267,7 +289,7 @@ ${JSON_SHAPE}`
     id: `DD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     userId: session.id,
     subject,
-    documents: files.map((f) => ({ name: f.name, type: f.type, size: f.size })),
+    documents: files.map((f) => ({ name: f.name, type: ddMediaType(f) ?? f.type, size: f.size })),
     report,
     audit,
     language,

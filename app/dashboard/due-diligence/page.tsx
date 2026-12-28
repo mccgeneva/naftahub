@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
-import { ScanSearch, Loader2, Upload, X, ChevronLeft, Building2, User, ShieldCheck } from "lucide-react"
+import { ScanSearch, Loader2, Upload, X, ChevronLeft, Building2, User, ShieldCheck, CheckCircle2, AlertTriangle, XCircle, Info } from "lucide-react"
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -45,6 +45,9 @@ export default function DueDiligencePage() {
   const [language, setLanguage] = useState("English")
   const [files, setFiles] = useState<File[]>([])
   const [running, setRunning] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const [inspections, setInspections] = useState<Inspection[]>([])
+  const [autoFilled, setAutoFilled] = useState<string[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [openId, setOpenId] = useState<string | null>(null)
@@ -52,11 +55,60 @@ export default function DueDiligencePage() {
   const [deciding, setDeciding] = useState<DdDecision | null>(null)
   const open = records.find((r) => r.id === openId) ?? null
 
+  async function scanDocuments(next: File[]) {
+    if (!next.length) {
+      setInspections([])
+      setAutoFilled([])
+      return
+    }
+    setScanning(true)
+    try {
+      const fd = new FormData()
+      for (const f of next) fd.append("files", f)
+      const res = await fetch("/api/due-diligence/extract", { method: "POST", body: fd, signal: AbortSignal.timeout(120000) })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(json.error ?? "The documents could not be read.")
+        return
+      }
+      const f = json.fields as ExtractedFields
+      const filled: string[] = []
+      const fill = (label: string, value: string, current: string, set: (v: string) => void) => {
+        if (value && !current.trim()) {
+          set(value)
+          filled.push(label)
+        }
+      }
+      if (f.type && !name.trim()) setType(f.type)
+      fill("Name", f.name, name, setName)
+      fill("Country", f.country, country, setCountry)
+      fill(f.type === "corporate" ? "Registration number" : "ID number", f.registrationNumber, regNo, setRegNo)
+      fill("Email", f.email, email, setEmail)
+      fill("Website", f.website, website, setWebsite)
+      setAutoFilled(filled)
+      setInspections(json.inspections ?? [])
+      const failed = (json.inspections ?? []).filter((i: Inspection) => i.status === "fail").length
+      if (failed) toast.warning(`Documents read — ${failed} inspection(s) failed`)
+      else toast.success(filled.length ? `Filled ${filled.length} field(s) from your documents` : "Documents read")
+    } catch {
+      toast.error("Reading the documents took too long. Fill the fields manually.")
+    } finally {
+      setScanning(false)
+    }
+  }
+
   function addFiles(list: FileList | null) {
     if (!list) return
     const next = [...files, ...Array.from(list)].slice(0, MAX_FILES)
     setFiles(next)
     if (fileRef.current) fileRef.current.value = ""
+    void scanDocuments(next)
+  }
+
+  function removeFile(index: number) {
+    const next = files.filter((_, j) => j !== index)
+    setFiles(next)
+    void scanDocuments(next)
   }
 
   async function submit() {
@@ -75,6 +127,7 @@ export default function DueDiligencePage() {
       fd.set("website", website)
       fd.set("notes", notes)
       fd.set("language", language)
+      fd.set("inspections", JSON.stringify(inspections))
       for (const f of files) fd.append("files", f)
       const res = await fetch("/api/due-diligence", { method: "POST", body: fd, signal: AbortSignal.timeout(200000) })
       const json = await res.json().catch(() => ({}))
@@ -94,6 +147,8 @@ export default function DueDiligencePage() {
       setWebsite("")
       setNotes("")
       setFiles([])
+      setInspections([])
+      setAutoFilled([])
     } catch {
       toast.error("The investigation took too long. Please try again.")
     } finally {
@@ -218,6 +273,59 @@ export default function DueDiligencePage() {
           </div>
 
           <div className="flex flex-col gap-2">
+            <Label>KYC documents ({files.length}/{MAX_FILES})</Label>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept="application/pdf,image/jpeg,image/png,image/webp,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="sr-only"
+              id="dd-files"
+              onChange={(e) => addFiles(e.target.files)}
+            />
+            {files.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {files.map((f, i) => (
+                  <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0"
+                      aria-label={`Remove ${f.name}`}
+                      onClick={() => removeFile(i)}
+                      disabled={scanning}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {files.length < MAX_FILES && (
+              <Button type="button" variant="outline" className="h-11" onClick={() => fileRef.current?.click()} disabled={scanning}>
+                <Upload className="size-4" aria-hidden />
+                Add passport, ID, company extract…
+              </Button>
+            )}
+            <p className="text-xs text-muted-foreground">
+              PDF, Word (DOC/DOCX), JPG, PNG or WEBP, up to 10 MB each. Fields are filled automatically from the documents.
+            </p>
+            {scanning && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Reading documents and running inspections…
+              </p>
+            )}
+            {!scanning && autoFilled.length > 0 && (
+              <p className="text-sm text-muted-foreground">Filled from documents: {autoFilled.join(", ")}. Please check them.</p>
+            )}
+            {!scanning && inspections.length > 0 && <InspectionList items={inspections} />}
+          </div>
+
+          <div className="flex flex-col gap-2">
             <Label htmlFor="dd-name">{type === "corporate" ? "Company name" : "Full name"}</Label>
             <Input id="dd-name" value={name} onChange={(e) => setName(e.target.value)} className="h-11 text-base" />
           </div>
@@ -269,46 +377,6 @@ export default function DueDiligencePage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label>KYC documents ({files.length}/{MAX_FILES})</Label>
-            <input
-              ref={fileRef}
-              type="file"
-              multiple
-              accept="application/pdf,image/jpeg,image/png,image/webp"
-              className="sr-only"
-              id="dd-files"
-              onChange={(e) => addFiles(e.target.files)}
-            />
-            {files.length > 0 && (
-              <ul className="flex flex-col gap-2">
-                {files.map((f, i) => (
-                  <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-11 shrink-0"
-                      aria-label={`Remove ${f.name}`}
-                      onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                    >
-                      <X className="size-4" aria-hidden />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {files.length < MAX_FILES && (
-              <Button type="button" variant="outline" className="h-11" onClick={() => fileRef.current?.click()}>
-                <Upload className="size-4" aria-hidden />
-                Add passport, ID, company extract…
-              </Button>
-            )}
-            <p className="text-xs text-muted-foreground">PDF, JPG, PNG or WEBP, up to 10 MB each.</p>
-          </div>
-
-          <div className="flex flex-col gap-2">
             <Label>Report language</Label>
             <Select value={language} onValueChange={setLanguage}>
               <SelectTrigger className="h-11 text-base">
@@ -324,7 +392,7 @@ export default function DueDiligencePage() {
             </Select>
           </div>
 
-          <Button className="h-12" onClick={submit} disabled={running}>
+          <Button className="h-12" onClick={submit} disabled={running || scanning}>
             {running ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ShieldCheck className="size-4" aria-hidden />}
             {running ? "Investigating… this can take a minute" : "Run due diligence"}
           </Button>
@@ -374,6 +442,58 @@ export default function DueDiligencePage() {
           </ul>
         )}
       </section>
+    </div>
+  )
+}
+
+type InspectionStatus = "pass" | "warn" | "fail" | "info"
+interface Inspection {
+  check: string
+  status: InspectionStatus
+  detail: string
+}
+interface ExtractedFields {
+  type: "corporate" | "individual"
+  name: string
+  country: string
+  registrationNumber: string
+  email: string
+  website: string
+}
+
+const INSPECTION_STYLE: Record<InspectionStatus, { icon: typeof Info; className: string; label: string }> = {
+  pass: { icon: CheckCircle2, className: "text-emerald-600", label: "Passed" },
+  warn: { icon: AlertTriangle, className: "text-amber-600", label: "Warning" },
+  fail: { icon: XCircle, className: "text-destructive", label: "Failed" },
+  info: { icon: Info, className: "text-muted-foreground", label: "Info" },
+}
+
+function InspectionList({ items }: { items: Inspection[] }) {
+  const failed = items.filter((i) => i.status === "fail").length
+  const warned = items.filter((i) => i.status === "warn").length
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">Machine inspection</p>
+        <p className="text-xs text-muted-foreground">
+          {items.length} checks · {failed} failed · {warned} warnings
+        </p>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {items.map((i, idx) => {
+          const st = INSPECTION_STYLE[i.status] ?? INSPECTION_STYLE.info
+          const Icon = st.icon
+          return (
+            <li key={`${i.check}-${idx}`} className="flex gap-2 text-sm">
+              <Icon className={`mt-0.5 size-4 shrink-0 ${st.className}`} aria-label={st.label} />
+              <div className="min-w-0">
+                <p className="font-medium leading-snug">{i.check}</p>
+                <p className="text-pretty leading-relaxed text-muted-foreground">{i.detail}</p>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
