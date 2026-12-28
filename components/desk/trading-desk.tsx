@@ -1,5 +1,7 @@
 "use client"
 
+import { MacroReportPanel } from "@/components/desk/desk-macro-panel"
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import useSWR from "swr"
 import { ExternalLink, FileDown, Maximize2, Minimize2, Terminal } from "lucide-react"
@@ -347,6 +349,8 @@ export function TradingDesk({ soloPanel, soloSymbol }: { soloPanel?: string; sol
         )
       case "functions":
         return <FunctionPanel view={fnView} symbol={layout.symbol} onRun={runCode} />
+      case "macro":
+        return <MacroReportPanel log={log} />
     }
   }
 
