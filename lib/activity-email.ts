@@ -99,6 +99,13 @@ export function shouldEmail(activity: ActivityLog): boolean {
   if (ALWAYS_EMAIL_PATTERNS.some((re) => re.test(action) || re.test(category))) {
     return true
   }
+  // The Trading Desk screen logs every panel switch, function key, layout change
+  // and security lookup as "Desk …". These are screen navigation, not operations,
+  // and emailed one message per click. Real desk requests are logged server-side
+  // as "Trading Desk acquisition …" and still email.
+  if (category === "Trading Desk" && /^Desk\b/i.test(action)) {
+    return false
+  }
   return !NOISE_ACTION_PATTERNS.some((re) => re.test(action))
 }
 
