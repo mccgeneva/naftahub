@@ -31,6 +31,16 @@ const nextConfig = {
   // Legacy notification hrefs: older notifications persisted in the DB point at
   // routes that never existed (they 404'd when clicked from the bell). Redirect
   // each stale path to the real page so historic notifications keep working.
+  // The face-recognition model weights (~7MB) never change, so let the browser
+  // keep them for a year instead of re-downloading them on every Face ID login.
+  async headers() {
+    return [
+      {
+        source: "/models/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ]
+  },
   async redirects() {
     return [
       { source: "/dashboard/yield", destination: "/dashboard/ppp", permanent: true },

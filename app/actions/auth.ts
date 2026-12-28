@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import {
   FRESH_LOGIN_COOKIE,
   SESSION_COOKIE,
@@ -219,17 +220,24 @@ async function establishSession(
   // lingering impersonation marker so the new session resolves to this account.
   cookieStore.set(IMPERSONATION_COOKIE, "", expiredCookieOptions)
 
-  // Persist the login selfie (if the client captured one) BEFORE logging so the
-  // audit event carries the snapshot pathname.
-  const selfiePathname = await storeLoginSelfie(matchedUser.id, opts?.selfieDataUrl)
-
-  await logActivity({
-    action: "Login successful",
-    category: "Authentication",
-    user: `${matchedUser.fullName} (${matchedUser.company})`,
-    userId: matchedUser.id,
-    selfieUrl: selfiePathname ?? undefined,
-    details: { email, result: "granted", selfieCaptured: selfiePathname ? "yes" : "no" },
+  // The selfie upload and audit log run AFTER the response is sent, so the user
+  // is let in immediately instead of waiting on Blob + DB writes. The selfie is
+  // still stored before the audit row so the event carries its pathname.
+  const selfieDataUrl = opts?.selfieDataUrl
+  after(async () => {
+    try {
+      const selfiePathname = await storeLoginSelfie(matchedUser.id, selfieDataUrl)
+      await logActivity({
+        action: "Login successful",
+        category: "Authentication",
+        user: `${matchedUser.fullName} (${matchedUser.company})`,
+        userId: matchedUser.id,
+        selfieUrl: selfiePathname ?? undefined,
+        details: { email, result: "granted", selfieCaptured: selfiePathname ? "yes" : "no" },
+      })
+    } catch (err) {
+      console.log("[v0] post-login audit failed:", (err as Error).message)
+    }
   })
 }
 

@@ -77,6 +77,20 @@ async function ensureModels(): Promise<typeof FaceApi> {
         } catch {
           await loadAll(MODEL_CDN_URL)
         }
+        // Run one throwaway pass so the GPU shaders compile now (while the user
+        // is typing the password / granting camera access) instead of on the
+        // first real scan, which otherwise takes several seconds on phones.
+        try {
+          const canvas = document.createElement("canvas")
+          canvas.width = 160
+          canvas.height = 160
+          await api
+            .detectSingleFace(canvas, new api.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.5 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor()
+        } catch {
+          // Warm-up is best-effort only.
+        }
       })()
     }
     await modelsPromise
