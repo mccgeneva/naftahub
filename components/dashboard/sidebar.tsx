@@ -39,6 +39,7 @@ import {
   Wallet,
   type LucideIcon,
   PiggyBank,
+  ScanSearch,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -92,6 +93,7 @@ const navGroups: NavGroup[] = [
       { title: "Bank Accounts", href: "/dashboard/accounts", icon: Building2 },
       { title: "Sub-Accounts", href: "/dashboard/sub-accounts", icon: Layers, badge: "PRO" },
       { title: "Equity Saving", href: "/dashboard/equity-saving", icon: PiggyBank, badge: "Trust+" },
+      { title: "Due Diligence", href: "/dashboard/due-diligence", icon: ScanSearch, badge: "KYC" },
       { title: "Paymaster", href: "/dashboard/paymaster", icon: Landmark, proOnly: true },
       { title: "Payment Gateway", href: "/dashboard/gateway", icon: Globe, badge: "IBAN" },
       { title: "Cards", href: "/dashboard/cards", icon: CreditCard },

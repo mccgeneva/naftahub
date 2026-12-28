@@ -44,6 +44,7 @@ import {
   Send,
   Inbox,
   PiggyBank,
+  ScanSearch,
   RefreshCw,
   Handshake,
   ArrowRight,
@@ -160,6 +161,7 @@ import { IncomingSwiftDelivery } from "@/components/admin/incoming-swift-deliver
 import { InstrumentExitManager } from "@/components/admin/instrument-exit-manager"
 import { listCreditableIncomingSwiftAdmin } from "@/app/actions/incoming-swift"
 import { EquityReleaseManager } from "@/components/admin/equity-release-manager"
+import { DueDiligenceMonitor } from "@/components/admin/due-diligence-monitor"
 import { countPendingEquityReleasesAdmin } from "@/app/actions/equity-savings"
 import { PaymasterManager } from "@/components/admin/paymaster-manager"
 import { adminCountPendingPaymaster } from "@/app/actions/paymaster"
@@ -2581,6 +2583,7 @@ export default function AdminPage() {
     { id: "instrumentexit", label: "Instrument Exit Requests", description: "Clients requesting to settle out (exit) a bank instrument. Apply a cashback % to the settlement cost, then confirm.", icon: DoorOpen, count: instrumentExitRequests },
     { id: "paymaster", label: "Paymaster", description: "Approve Paymaster accounts, set the customer fee revenue share, and review generated service agreements.", icon: Landmark, count: pendingPaymasterCount },
     { id: "equityrelease", label: "Equity Releases", description: "Review customer requests to release blocked equity. Negotiate the amount, terms and timing, then approve (now or scheduled) or decline.", icon: PiggyBank, count: pendingEquityReleaseCount },
+    { id: "duediligence", label: "Due Diligence", description: "Monitor every counterparty KYC investigation customers run: requester, NQAi risk outcome, audit trail and the customer's decision.", icon: ScanSearch, count: 0 },
         { id: "reconciliation", label: "Reconciliation", description: "Automated payment reconciliation engine.", icon: Repeat, count: 0 },
         { id: "treasury", label: "Treasury Services", description: "Security deposits and 1:10 leverage.", icon: Landmark, count: 0 },
         { id: "certificates", label: "Certificates", description: "Issue and re-issue official certificates.", icon: ScrollText, count: pendingCertificateCount },
@@ -5647,6 +5650,8 @@ export default function AdminPage() {
         )}
 
         {activeView === "paymaster" && <PaymasterManager />}
+
+        {activeView === "duediligence" && <DueDiligenceMonitor />}
 
         {activeView === "equityrelease" && (
           <div className="space-y-6">
