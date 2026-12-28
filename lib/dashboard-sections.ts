@@ -113,6 +113,7 @@ export const VISITOR_ALLOWED_KEYS: ReadonlySet<string> = new Set([
   "send",
   "accounts",
   "plans",
+  "due-diligence",
 ])
 
 /**
