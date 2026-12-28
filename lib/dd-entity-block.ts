@@ -33,6 +33,28 @@ function namesMatch(a: string, b: string): boolean {
   return short.length >= 6 && ` ${long} `.includes(` ${short} `)
 }
 
+// The platform operator's own people and companies. Clients cannot run Due
+// Diligence on them and cannot block them; no report is generated at all.
+const PROTECTED_ENTITIES = [
+  "Luigi Forino",
+  "André Koller",
+  "Marc Dunand Corner",
+  "MCC Capital",
+  "MCC Petroli",
+  "MCC Petroli Company",
+  "MCC Holding SA",
+  "NAC Enterprise",
+  "Neural Artificial Corporation",
+].map(normalizeEntityName)
+
+export function isProtectedEntity(name: string): boolean {
+  const norm = normalizeEntityName(name)
+  return PROTECTED_ENTITIES.some((p) => namesMatch(norm, p))
+}
+
+export const PROTECTED_ENTITY_MESSAGE =
+  "This name belongs to the platform operator, which cannot be assessed with this tool. For official company documentation, contact admin@mccgva.ch."
+
 export interface RejectedEntity {
   reportId: string
   name: string
@@ -57,7 +79,7 @@ export async function listRejectedEntities(userId: string): Promise<RejectedEnti
     const out: RejectedEntity[] = []
     for (const r of rows) {
       const key = normalizeEntityName(r.subject?.name ?? "")
-      if (!key || seen.has(key)) continue
+      if (!key || seen.has(key) || isProtectedEntity(key)) continue
       seen.add(key)
       if (r.decision === "reject") {
         out.push({

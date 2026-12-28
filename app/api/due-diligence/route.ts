@@ -7,6 +7,7 @@ import { readLedgerEntries } from "@/lib/ledger-db"
 import { resolveDataOwnerIdFor } from "@/lib/session-user"
 import { persistActivityEvent } from "@/lib/activity-persist"
 import { ddMediaType, toDdModelPart, validateDdFiles } from "@/lib/dd-documents"
+import { isProtectedEntity, PROTECTED_ENTITY_MESSAGE } from "@/lib/dd-entity-block"
 import {
   insertDueDiligence,
   listDueDiligenceForUser,
@@ -156,6 +157,9 @@ export async function POST(req: Request) {
   const language = clip(form.get("language"), 40) || "English"
   if (subject.name.length < 2) {
     return NextResponse.json({ error: "Enter the customer or counterparty name." }, { status: 400 })
+  }
+  if (isProtectedEntity(subject.name)) {
+    return NextResponse.json({ error: PROTECTED_ENTITY_MESSAGE }, { status: 403 })
   }
 
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0)
