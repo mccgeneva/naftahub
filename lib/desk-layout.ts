@@ -14,6 +14,7 @@ export const DESK_PANELS = [
   { id: "headlines", label: "Headlines", key: "F11", desc: "Search news by keyword" },
   { id: "functions", label: "Functions", key: "F12", desc: "Handbook functions: DES, WEI, GLCO, ECO…" },
   { id: "acquire", label: "Acquire", key: "F13", desc: "Confidential ISIN acquisition via MCC Treasury" },
+  { id: "macro", label: "Macro", key: "F14", desc: "NQAi macro regime report: gold, DXY, oil, indices" },
 ] as const
 
 export type DeskPanelId = (typeof DESK_PANELS)[number]["id"]
