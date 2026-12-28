@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { generateText } from "ai"
+import { generateText, Output } from "ai"
+import { z } from "zod"
 import { resolveCurrentSession } from "@/lib/session-user"
 import { nqaiChatModel } from "@/lib/ai-models"
 
@@ -10,7 +11,7 @@ export const maxDuration = 120
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Safari/537.36"
 
-const UNIVERSE: { symbol: string; label: string; group: "core" | "index" | "rates" }[] = [
+const UNIVERSE: { symbol: string; label: string; group: "core" | "index" | "rates" | "fx" }[] = [
   { symbol: "GC=F", label: "XAUUSD (Gold)", group: "core" },
   { symbol: "DX-Y.NYB", label: "DXY (US Dollar Index)", group: "core" },
   { symbol: "CL=F", label: "USOIL (WTI Crude)", group: "core" },
@@ -23,9 +24,20 @@ const UNIVERSE: { symbol: string; label: string; group: "core" | "index" | "rate
   { symbol: "^FCHI", label: "CAC 40", group: "index" },
   { symbol: "FTSEMIB.MI", label: "FTSE MIB (Italy)", group: "index" },
   { symbol: "^TNX", label: "US 10Y Treasury yield", group: "rates" },
+  { symbol: "EURUSD=X", label: "EUR/USD", group: "fx" },
+  { symbol: "GBPUSD=X", label: "GBP/USD", group: "fx" },
+  { symbol: "BTC-USD", label: "BTC/USD", group: "fx" },
 ]
 
-const NEWS_QUERIES = ["FOMC Federal Reserve", "ECB interest rates", "oil geopolitical", "jobs report payrolls"]
+const NEWS_QUERIES = [
+  "FOMC Federal Reserve",
+  "ECB interest rates",
+  "gold price",
+  "oil geopolitical",
+  "Iran Middle East",
+  "stock market Wall Street",
+  "jobs report payrolls",
+]
 
 type Stats = {
   label: string
@@ -104,38 +116,56 @@ async function fetchHeadlines(): Promise<string[]> {
       }
     }),
   )
-  return [...new Set(lists.flat())].slice(0, 16)
+  return [...new Set(lists.flat())].slice(0, 24)
 }
 
-const SYSTEM = `You are NQAi (Neural Quantum AI), the institutional-grade macro trading intelligence engine of the NAFTAhub® trading platform. Never mention MCC Capital or any other company as the author or owner; the report is a NAFTAhub® NQAi product.
+const tag = z.enum(["critical", "high", "med", "low"])
+const item = z.object({ tag, headline: z.string(), body: z.string() })
 
-Model and forecast markets with a cross-asset, event-driven, regime-based approach, using ONLY the live market data and headlines provided. Never invent data releases, rate decisions or figures that are not in the input; where an input is missing, say the signal is unconfirmed and reason from price action.
+const reportSchema = z.object({
+  regime: z.object({ name: z.string(), justification: z.string() }),
+  topStory: z.object({ tag, title: z.string(), summary: z.string() }),
+  monetary: z.array(item),
+  europe: z.array(item),
+  gold: z.array(item),
+  equities: z.array(item),
+  goldMatrix: z.array(
+    z.object({
+      driver: z.string(),
+      status: z.string(),
+      impact: z.string(),
+      direction: z.enum(["bullish", "bearish", "mixed"]),
+    }),
+  ),
+  bias: z.array(
+    z.object({
+      asset: z.string(),
+      bias: z.enum(["StrongBear", "Bear", "Neutral", "Bull", "StrongBull"]),
+      confidence: z.number(),
+    }),
+  ),
+  probabilities: z.object({ crisis: z.number(), stagflation: z.number(), policyCompression: z.number() }),
+  context: z.array(z.object({ label: z.string(), value: z.string() })),
+  deskCall: z.string(),
+})
 
-Core assets: XAUUSD, DXY, USOIL, UKOIL. Equity layer: S&P 500, Nasdaq, Dow Jones, NYSE Composite, FTSE (LSEG), CAC 40, FTSE MIB.
-Macro drivers: FOMC and Fed policy, ECB policy, geopolitics and war scenarios (escalation/containment), US and European labor data.
+export type MacroReport = z.infer<typeof reportSchema>
 
-Per asset derive momentum, volatility, macro stress, liquidity conditions, safe-haven rotation and event-shock impact, then a directional bias (StrongBear, Bear, Neutral, Bull, StrongBull) and a confidence 0–1.
+const SYSTEM = `You are NQAi (Neural Quantum Artificial Intelligence), the market intelligence engine of the NAFTAhub® trading platform. Never mention MCC Capital or any other company as author or owner; the report is a NAFTAhub® NQAi product.
 
-Regime hierarchy (pick the first that applies):
-1 CrisisEscalation — war escalation + oil shock
-2 Stagflation — inflation stress + oil strength + strong USD
-3 LiquidityStress — DXY bullish AND gold bearish AND tightening liquidity
-4 PolicyCompression — strong Fed/FOMC tightening signals
-5 InflationShock — high macro-event composite without full crisis
-6 RiskOff — default
+Write a daily geopolitical and financial-market intelligence briefing in the style of Bloomberg, CNBC, the Financial Times and the Wall Street Journal, using ONLY the live market data and headlines provided. Never invent rate decisions, data releases, quotes or figures that are not in the input; if a signal is missing, say it is unconfirmed and reason from price action. Do not cite those outlets as sources of specific facts.
 
-Cross-asset logic: DXY up + gold down = liquidity-driven stress (not panic); DXY up + gold up = systemic fear / capital flight; oil up = inflation + geopolitical risk; equities down + DXY up = tightening financial conditions.
+Fill every field:
+- regime: one of CrisisEscalation, Stagflation, LiquidityStress, PolicyCompression, InflationShock, RiskOff (first that applies) + one-sentence justification.
+- topStory: the single most market-moving event today (tag usually critical).
+- monetary (Fed & monetary policy), europe (ECB & global central banks), gold (gold market analysis), equities (equities & broader geopolitics): 2–3 items each, headline + 2–3 sentence body, with a tag: critical = market-moving, high = significant, med = moderate, low = watch item.
+- goldMatrix: 5–7 drivers of gold (e.g. Fed path, DXY, real yields, geopolitics, oil, central-bank buying, ETF flows): current status, impact on gold, direction bullish/bearish/mixed.
+- bias: one row each for XAUUSD, DXY, WTI, Brent, S&P 500, Nasdaq with confidence 0–1.
+- probabilities: 30-day % (0–100) for crisis escalation, stagflation, policy compression.
+- context: 2–4 short ticker items not in the price data, e.g. FED RATE (only the level stated in the headlines, else "UNCONFIRMED"), US-IRAN STATUS.
+- deskCall: one sentence, the most actionable conclusion.
 
-OUTPUT (plain text, no markdown symbols like # or *, use the section letters as headings in capitals):
-A. MARKET REGIME — classification + brief justification.
-B. ASSET BIAS TABLE — one line per core asset: Asset | Bias | Confidence | Key drivers.
-C. INDEX OUTLOOK — one line per index: bias + sensitivity (rates, energy, liquidity).
-D. SCENARIO MATRIX (30 DAYS) — per core asset: Bull case / Base case / Bear case with price levels derived from the data, and expected volatility behaviour.
-E. PROBABILITY MODEL — Crisis %, Stagflation %, Policy compression % with one-line rationale each.
-F. CROSS-MARKET INSIGHT — capital flows (USD vs gold vs oil), liquidity conditions, risk alignment.
-End with one line: "Desk call:" and the single most actionable conclusion.
-
-Style: hedge-fund macro desk. Concise, precise, causal. No generic explanations. This is decision support, not a summary. Close with a one-line disclaimer that this is analytical decision support, not investment advice.`
+Style: precise, causal, institutional. No generic explanations. Analytical decision support, not investment advice.`
 
 export async function POST(req: Request) {
   const session = await resolveCurrentSession().catch(() => null)
@@ -152,7 +182,11 @@ export async function POST(req: Request) {
   }
 
   const [series, headlines] = await Promise.all([fetchSeries(UNIVERSE.map((u) => u.symbol)), fetchHeadlines()])
-  const stats = UNIVERSE.filter((u) => series[u.symbol]).map((u) => ({ ...toStats(u.label, series[u.symbol]), group: u.group }))
+  const stats = UNIVERSE.filter((u) => series[u.symbol]).map((u) => ({
+    ...toStats(u.label, series[u.symbol]),
+    group: u.group,
+    spark: series[u.symbol],
+  }))
   if (stats.length < 4) {
     return NextResponse.json({ error: "Live market data is temporarily unavailable. Please try again." }, { status: 502 })
   }
@@ -161,22 +195,23 @@ export async function POST(req: Request) {
   const table = stats
     .map(
       (s) =>
-        `${s.label}: last ${s.price.toFixed(s.price < 50 ? 3 : 2)} | 1D ${f(s.chg1d)}% | 5D ${f(s.chg5d)}% | 1M ${f(s.chg1m)}% | realised vol ${s.vol.toFixed(1)}% ann.`,
+        `${s.label}: last ${s.price.toFixed(s.price < 50 ? 4 : 2)} | 1D ${f(s.chg1d)}% | 5D ${f(s.chg5d)}% | 1M ${f(s.chg1m)}% | realised vol ${s.vol.toFixed(1)}% ann.`,
     )
     .join("\n")
   const generatedAt = new Date().toISOString()
 
   try {
-    const { text } = await generateText({
+    const { output } = await generateText({
       model: nqaiChatModel(),
       system: SYSTEM,
-      prompt: `Write the full report in ${language}.\n\nTIMESTAMP (UTC): ${generatedAt}\n\nLIVE MARKET DATA (1-month daily closes):\n${table}\n\nRECENT MACRO HEADLINES:\n${headlines.length ? headlines.join("\n") : "None available — rely on price action."}\n\nAnalyze current market conditions and generate the full NQAi report.`,
+      output: Output.object({ schema: reportSchema }),
+      prompt: `Write every text field in ${language}. Keep enum values and the asset names in English.\n\nTODAY (UTC): ${generatedAt}\n\nLIVE MARKET DATA (1-month daily closes):\n${table}\n\nRECENT HEADLINES:\n${headlines.length ? headlines.join("\n") : "None available — rely on price action."}`,
     })
     return NextResponse.json({
-      report: text.trim(),
+      report: output,
       language,
       generatedAt,
-      snapshot: stats.map(({ label, price, chg1d, chg1m, group }) => ({ label, price, chg1d, chg1m, group })),
+      snapshot: stats.map(({ label, price, chg1d, chg1m, group, spark }) => ({ label, price, chg1d, chg1m, group, spark })),
     })
   } catch (err) {
     console.error("[desk/macro] failed:", err)
