@@ -397,6 +397,21 @@ export async function sendMessage(
         console.log("[v0] bankeka client-enquiry notification failed:", (err as Error).message)
       }
     } else {
+      // Every bell alert is mirrored to the recipient's NQAi.cloud account (same
+      // email) by the bridge in insertNotification, so this is what makes the
+      // message appear there too. Uses the client-facing sender label.
+      try {
+        const visibleSender = await resolveClientParticipant(me)
+        await insertNotification({
+          userId: resolvedOther,
+          tone: "info",
+          title: `New Bankeka message from ${visibleSender.name}${visibleSender.company ? ` (${visibleSender.company})` : ""}`,
+          body: notifyPreview(trimmed, files.length > 0),
+          href: "/dashboard/bankeka",
+        })
+      } catch (err) {
+        console.error("bankeka recipient notification failed:", (err as Error).message)
+      }
       // Customer-to-customer message: alert every administrator for compliance
       // oversight. Skipped when an administrator is the sender.
       const senderRec = await getDynamicUserById(me).catch(() => undefined)
