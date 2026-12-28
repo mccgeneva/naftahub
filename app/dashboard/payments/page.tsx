@@ -95,6 +95,7 @@ import { buildOutgoingPaymentMt103 } from "@/lib/payment-mt103-printout"
 import { SwiftGpiTracker } from "@/components/swift-gpi-tracker"
 import { deriveUetr } from "@/lib/swift-gpi"
 import { toast } from "sonner"
+import { checkCounterpartyBlocked } from "@/lib/dd-entity-block-client"
 
 type Payment = {
   id: string
@@ -916,6 +917,14 @@ export default function PaymentsPage() {
     }
 
     const beneficiary = payBeneficiary.trim()
+    {
+      const ddBlock = await checkCounterpartyBlocked([beneficiary])
+      if (ddBlock) {
+        setFormError(ddBlock)
+        toast.error("Payment refused", { description: ddBlock })
+        return
+      }
+    }
     const country = payCountry.trim() || "—"
     const iban = payIban.trim().toUpperCase() || "—"
     const swift = paySwift.trim().toUpperCase() || "—"

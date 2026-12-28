@@ -188,6 +188,14 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
     }
   }
 
+  // Due Diligence counterparty block: an entity the user rejected in Due
+  // Diligence cannot be paid or dealt with until the report is set to Proceed.
+  {
+    const { checkRejectedCounterparty } = await import("@/lib/dd-entity-block")
+    const refusal = await checkRejectedCounterparty(session.id, input.payload, [input.title])
+    if (refusal) return { ok: false, error: refusal }
+  }
+
   // Server-authoritative duplicate guard for monetizations. An instrument that
   // already has a LIVE (pending OR approved) monetization is pledged and cannot
   // be monetized again — otherwise the same bond can be advanced against twice
