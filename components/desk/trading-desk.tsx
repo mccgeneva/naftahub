@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import useSWR from "swr"
-import { ExternalLink, Maximize2, Minimize2, Terminal } from "lucide-react"
+import { ExternalLink, FileDown, Maximize2, Minimize2, Terminal } from "lucide-react"
+import { downloadFile } from "@/lib/download-file"
 import { useCurrentUser } from "@/lib/use-current-user"
 import { useActivityLog } from "@/components/activity-tracker"
 import { useMarketQuotes } from "@/lib/use-market"
@@ -378,6 +379,15 @@ export function TradingDesk({ soloPanel, soloSymbol }: { soloPanel?: string; sol
           <span className="rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary-foreground">
             LIVE
           </span>
+          <button
+            type="button"
+            onClick={() => void downloadFile("/guides/trading-desk-guide.pdf", "trading-desk-guide.pdf")}
+            className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded border border-border px-2.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:border-primary hover:text-primary lg:ml-2"
+            aria-label="Download the Trading Desk guide (PDF)"
+          >
+            <FileDown className="size-3.5" aria-hidden />
+            Guide PDF
+          </button>
         </div>
         <div className="flex items-baseline gap-3 font-mono">
           <span className="text-sm font-semibold text-foreground">{layout.symbol}</span>
