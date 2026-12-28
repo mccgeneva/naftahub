@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { generateText, Output } from "ai"
+import { generateText } from "ai"
 import { z } from "zod"
 import { resolveCurrentSession } from "@/lib/session-user"
 import { nqaiChatModel } from "@/lib/ai-models"
@@ -151,6 +151,70 @@ const reportSchema = z.object({
 
 export type MacroReport = z.infer<typeof reportSchema>
 
+// The current Claude tier rejects forced tool-choice structured output, so the
+// report is requested as plain JSON and validated here.
+const JSON_SHAPE = `Return ONLY one JSON object (no markdown, no prose) with exactly this shape:
+{"regime":{"name":"","justification":""},"topStory":{"tag":"critical|high|med|low","title":"","summary":""},"monetary":[{"tag":"","headline":"","body":""}],"europe":[...same],"gold":[...same],"equities":[...same],"goldMatrix":[{"driver":"","status":"","impact":"","direction":"bullish|bearish|mixed"}],"bias":[{"asset":"","bias":"StrongBear|Bear|Neutral|Bull|StrongBull","confidence":0.0}],"probabilities":{"crisis":0,"stagflation":0,"policyCompression":0},"context":[{"label":"","value":""}],"deskCall":""}`
+
+function extractJson(text: string): unknown {
+  const cleaned = text.replace(/```(?:json)?/gi, "")
+  const start = cleaned.indexOf("{")
+  const end = cleaned.lastIndexOf("}")
+  if (start < 0 || end <= start) return null
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1))
+  } catch {
+    return null
+  }
+}
+
+const TAGS = ["critical", "high", "med", "low"]
+const DIRS = ["bullish", "bearish", "mixed"]
+const BIASES = ["StrongBear", "Bear", "Neutral", "Bull", "StrongBull"]
+
+function pick(value: unknown, allowed: string[], fallback: string) {
+  const v = String(value ?? "").replace(/[\s_-]/g, "").toLowerCase()
+  return allowed.find((a) => a.toLowerCase() === v || (a === "med" && v.startsWith("med"))) ?? fallback
+}
+
+function num(value: unknown) {
+  const n = typeof value === "number" ? value : Number.parseFloat(String(value ?? "").replace("%", ""))
+  return Number.isFinite(n) ? n : 0
+}
+
+/** Coerces near-miss model output (enum casing, numeric strings) into the schema. */
+function normalise(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw
+  const r = raw as Record<string, unknown>
+  const arr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+  const items = (v: unknown) =>
+    arr(v).map((i) => ({ tag: pick(i.tag, TAGS, "med"), headline: String(i.headline ?? ""), body: String(i.body ?? "") }))
+  const top = (r.topStory ?? {}) as Record<string, unknown>
+  const regime = (r.regime ?? {}) as Record<string, unknown>
+  const prob = (r.probabilities ?? {}) as Record<string, unknown>
+  return {
+    regime: { name: String(regime.name ?? ""), justification: String(regime.justification ?? "") },
+    topStory: { tag: pick(top.tag, TAGS, "critical"), title: String(top.title ?? ""), summary: String(top.summary ?? "") },
+    monetary: items(r.monetary),
+    europe: items(r.europe),
+    gold: items(r.gold),
+    equities: items(r.equities),
+    goldMatrix: arr(r.goldMatrix).map((g) => ({
+      driver: String(g.driver ?? ""),
+      status: String(g.status ?? ""),
+      impact: String(g.impact ?? ""),
+      direction: pick(g.direction, DIRS, "mixed"),
+    })),
+    bias: arr(r.bias).map((b) => {
+      const c = num(b.confidence)
+      return { asset: String(b.asset ?? ""), bias: pick(b.bias, BIASES, "Neutral"), confidence: c > 1 ? c / 100 : c }
+    }),
+    probabilities: { crisis: num(prob.crisis), stagflation: num(prob.stagflation), policyCompression: num(prob.policyCompression) },
+    context: arr(r.context).map((c) => ({ label: String(c.label ?? ""), value: String(c.value ?? "") })),
+    deskCall: String(r.deskCall ?? ""),
+  }
+}
+
 const SYSTEM = `You are NQAi (Neural Quantum Artificial Intelligence), the market intelligence engine of the NAFTAhub® trading platform. Never mention MCC Capital or any other company as author or owner; the report is a NAFTAhub® NQAi product.
 
 Write a daily geopolitical and financial-market intelligence briefing in the style of Bloomberg, CNBC, the Financial Times and the Wall Street Journal, using ONLY the live market data and headlines provided. Never invent rate decisions, data releases, quotes or figures that are not in the input; if a signal is missing, say it is unconfirmed and reason from price action. Do not cite those outlets as sources of specific facts.
@@ -200,13 +264,23 @@ export async function POST(req: Request) {
     .join("\n")
   const generatedAt = new Date().toISOString()
 
+  const prompt = `Write every text field in ${language}. Keep enum values and the asset names in English.\n\nTODAY (UTC): ${generatedAt}\n\nLIVE MARKET DATA (1-month daily closes):\n${table}\n\nRECENT HEADLINES:\n${headlines.length ? headlines.join("\n") : "None available — rely on price action."}\n\n${JSON_SHAPE}`
+
   try {
-    const { output } = await generateText({
-      model: nqaiChatModel(),
-      system: SYSTEM,
-      output: Output.object({ schema: reportSchema }),
-      prompt: `Write every text field in ${language}. Keep enum values and the asset names in English.\n\nTODAY (UTC): ${generatedAt}\n\nLIVE MARKET DATA (1-month daily closes):\n${table}\n\nRECENT HEADLINES:\n${headlines.length ? headlines.join("\n") : "None available — rely on price action."}`,
-    })
+    let output: MacroReport | null = null
+    let lastError = ""
+    for (let attempt = 0; attempt < 2 && !output; attempt++) {
+      const { text } = await generateText({
+        model: nqaiChatModel(),
+        system: SYSTEM,
+        prompt: attempt === 0 ? prompt : `${prompt}\n\nYour previous answer was not valid JSON (${lastError}). Return ONLY the JSON object.`,
+        maxOutputTokens: 8000,
+      })
+      const parsed = reportSchema.safeParse(normalise(extractJson(text)))
+      if (parsed.success) output = parsed.data
+      else lastError = parsed.error.issues[0]?.message ?? "invalid shape"
+    }
+    if (!output) throw new Error(`Report JSON invalid: ${lastError}`)
     return NextResponse.json({
       report: output,
       language,
