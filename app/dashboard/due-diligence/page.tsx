@@ -207,6 +207,15 @@ export default function DueDiligencePage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
+            {open.decision === "reject" ? (
+              <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive">
+                {`Blocked: payments, transfers and any service with "${open.subject.name}" are refused. Select Proceed to allow them again.`}
+              </p>
+            ) : (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Choosing Reject blocks all payments, transfers and services with this entity across the platform. You can lift it any time by selecting Proceed here.
+              </p>
+            )}
             {open.decisionNote && <p className="text-sm text-muted-foreground">Note: {open.decisionNote}</p>}
             <Label htmlFor="dd-note">Note (optional)</Label>
             <Textarea

@@ -61,6 +61,7 @@ import { sendInstantTransfer } from "@/app/actions/ledger"
 import { convertCurrency } from "@/lib/fx"
 import { internalTransferFee, maxSendableAfterTransferFee } from "@/lib/incoming-fees"
 import { toast } from "sonner"
+import { checkCounterpartyBlocked } from "@/lib/dd-entity-block-client"
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY", "AUD", "CAD", "SGD"]
 const INSTANT_CATEGORY = "Internal Transfer"
@@ -397,10 +398,19 @@ export default function SendMoneyPage() {
     resetForm()
   }
 
-  const handleApprovalSend = () => {
+  const handleApprovalSend = async () => {
     setFormError(null)
     const amountValue = Number.parseFloat(amount)
     const to = recipientName.trim()
+
+    if (to) {
+      const ddBlock = await checkCounterpartyBlocked([to])
+      if (ddBlock) {
+        setFormError(ddBlock)
+        toast.error("Transfer refused", { description: ddBlock })
+        return
+      }
+    }
 
     if (!to) {
       setFormError("Enter the recipient's name or registered email address.")

@@ -292,6 +292,13 @@ export async function sendInstantTransfer(input: {
     return { ok: false, error: "No active platform account is registered to that email address." }
   }
 
+  {
+    const { checkRejectedCounterparty } = await import("@/lib/dd-entity-block")
+    const rp = (recipient as { profile?: { fullName?: string; company?: string } }).profile
+    const refusal = await checkRejectedCounterparty(session.id, null, [email, rp?.fullName, rp?.company])
+    if (refusal) return { ok: false, error: refusal }
+  }
+
   const senderOwnerId = session.dataOwnerId
   const recipientOwnerId = await resolveDataOwnerIdFor(recipient.id)
   if (senderOwnerId === recipientOwnerId) {
