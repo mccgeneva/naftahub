@@ -229,6 +229,12 @@ export async function POST(req: Request) {
     detail: `${redFlags.length} adverse-keyword result(s), ${mentions.length} general mention(s) found in public news.`,
     at: now(),
     sources: [...redFlags, ...mentions].map((r) => r.link).filter(Boolean).slice(0, 12),
+    articles: [
+      ...redFlags.map((r) => ({ ...r, adverse: true })),
+      ...mentions.filter((m) => !redFlags.some((r) => r.link === m.link)).map((r) => ({ ...r, adverse: false })),
+    ]
+      .filter((a) => /^https?:\/\//.test(a.link) && a.title)
+      .slice(0, 16),
   })
   audit.push({
     check: "Your platform history",

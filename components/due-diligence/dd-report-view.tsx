@@ -41,6 +41,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export function DdReportView({ record }: { record: DueDiligenceRecord }) {
   const r = record.report
+  const newsStep = record.audit.find((a) => a.check === "Public records & adverse media")
+  const articles =
+    newsStep?.articles ??
+    (newsStep?.sources ?? []).map((link) => ({
+      title: link.replace(/^https?:\/\//, ""),
+      link,
+      date: "",
+      adverse: false,
+    }))
   return (
     <div className="flex flex-col gap-5">
       {r ? (
@@ -88,12 +97,59 @@ export function DdReportView({ record }: { record: DueDiligenceRecord }) {
                         {i.category} · <span className="capitalize">{i.severity}</span>
                       </span>
                       <span className="text-pretty text-sm leading-relaxed">{i.finding}</span>
-                      <span className="text-xs text-muted-foreground">Source: {i.source}</span>
+                      <span className="text-xs text-muted-foreground">
+                        Source: {i.source}
+                        {articles.length > 0 && /news/i.test(i.source) && (
+                          <>
+                            {" · "}
+                            <a href="#dd-articles" className="text-primary underline underline-offset-2">
+                              Open the articles
+                            </a>
+                          </>
+                        )}
+                      </span>
                     </div>
                   </li>
                 ))}
               </ul>
             </Section>
+          )}
+
+          {articles.length > 0 && (
+            <div id="dd-articles" className="scroll-mt-24">
+              <Section title={`News articles found (${articles.length})`}>
+                <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
+                  Tap an article to read it in full at its source. A matching name does not always mean the same person or
+                  company.
+                </p>
+                <ul className="flex flex-col gap-2">
+                  {articles.map((a, idx) => (
+                    <li key={idx}>
+                      <a
+                        href={a.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-11 items-start gap-3 rounded-md border border-border p-3 active:bg-muted"
+                      >
+                        <ExternalLink className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span className="text-pretty text-sm font-medium leading-snug text-primary">{a.title}</span>
+                          <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            {a.date && <span className="font-mono">{a.date}</span>}
+                            {a.adverse && (
+                              <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
+                                Adverse keyword
+                              </Badge>
+                            )}
+                          </span>
+                        </span>
+                        <span className="sr-only">(opens in a new tab)</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            </div>
           )}
 
           {r.documentFindings.length > 0 && (
