@@ -48,6 +48,14 @@ export interface DdAuditStep {
   detail: string
   at: string
   sources?: string[]
+  articles?: DdArticle[]
+}
+
+export interface DdArticle {
+  title: string
+  link: string
+  date: string
+  adverse: boolean
 }
 
 export interface DueDiligenceRecord {
