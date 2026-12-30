@@ -768,7 +768,7 @@ export default function PPPPage() {
                           </CardTitle>
                           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Landmark className="h-3.5 w-3.5" />
-                            {y.bankName} · {y.bankCountry}
+                            {y.bankName} �� {y.bankCountry}
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
@@ -1415,6 +1415,20 @@ export default function PPPPage() {
                 form creates a pending request — the program is only executed once an Administrator
                 approves it.
               </p>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium text-foreground">
+                  Investing borrowed (leverage) money? ROI is locked until the end of the program.
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
+                  If this investment is funded with money from a leverage line or any other borrowing,
+                  the ROI is still credited to your Master Account every cycle so you can see it grow,
+                  but it stays blocked and accumulates. It can only be withdrawn or spent once the
+                  program ends. ROI on your own (non-borrowed) money stays freely withdrawable.
+                </p>
+              </div>
             </div>
             {formError && (
               <p className="text-sm text-destructive" role="alert">
