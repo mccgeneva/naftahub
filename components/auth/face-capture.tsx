@@ -241,7 +241,7 @@ export function FaceCapture({
           void submitDescriptor(descriptor)
           return
         }
-        await new Promise((r) => setTimeout(r, 400))
+        await new Promise((r) => setTimeout(r, 120))
       }
     })()
     return () => {
@@ -261,7 +261,7 @@ export function FaceCapture({
         let descriptor: number[] | null = null
         for (let attempt = 0; attempt < 12 && !descriptor; attempt++) {
           descriptor = await captureDescriptor(videoRef.current)
-          if (!descriptor) await new Promise((r) => setTimeout(r, 350))
+          if (!descriptor) await new Promise((r) => setTimeout(r, 150))
         }
         if (!descriptor) {
           setPhase("ready")

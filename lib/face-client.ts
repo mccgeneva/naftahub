@@ -23,6 +23,16 @@ export class FaceModelLoadError extends Error {
   }
 }
 
+const LIVE_INPUT_SIZE = 320
+// This only decides whether a face is present in the frame; identity is
+// decided by the server-side descriptor match. 0.5 rejected faces filmed from
+// below or slightly off-angle on phones, stalling the scan.
+const LIVE_SCORE_THRESHOLD = 0.4
+
+function liveDetectorOptions(api: typeof FaceApi) {
+  return new api.TinyFaceDetectorOptions({ inputSize: LIVE_INPUT_SIZE, scoreThreshold: LIVE_SCORE_THRESHOLD })
+}
+
 let faceapi: typeof FaceApi | null = null
 let modelsPromise: Promise<void> | null = null
 
@@ -80,14 +90,20 @@ async function ensureModels(): Promise<typeof FaceApi> {
         // Run one throwaway pass so the GPU shaders compile now (while the user
         // is typing the password / granting camera access) instead of on the
         // first real scan, which otherwise takes several seconds on phones.
+        // WebGL shaders are compiled per input size, so the detector must be
+        // warmed at the SAME size the live scan uses. A blank canvas has no face,
+        // so detectSingleFace stops after detection — the landmark and
+        // recognition nets are therefore warmed directly.
         try {
           const canvas = document.createElement("canvas")
-          canvas.width = 160
-          canvas.height = 160
-          await api
-            .detectSingleFace(canvas, new api.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.5 }))
-            .withFaceLandmarks()
-            .withFaceDescriptor()
+          canvas.width = LIVE_INPUT_SIZE
+          canvas.height = LIVE_INPUT_SIZE
+          await api.detectSingleFace(canvas, liveDetectorOptions(api))
+          const crop = document.createElement("canvas")
+          crop.width = 150
+          crop.height = 150
+          await api.nets.faceLandmark68Net.detectLandmarks(crop)
+          await api.nets.faceRecognitionNet.computeFaceDescriptor(crop)
         } catch {
           // Warm-up is best-effort only.
         }
@@ -113,7 +129,7 @@ export async function preloadFaceModels(): Promise<void> {
 export async function captureDescriptor(video: HTMLVideoElement): Promise<number[] | null> {
   const api = await ensureModels()
   const detection = await api
-    .detectSingleFace(video, new api.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+    .detectSingleFace(video, liveDetectorOptions(api))
     .withFaceLandmarks()
     .withFaceDescriptor()
   if (!detection) return null
