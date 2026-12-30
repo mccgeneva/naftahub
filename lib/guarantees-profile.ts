@@ -101,6 +101,8 @@ export interface GuaranteeProfileResult {
   currency: string
   /** Controlled-overdraft status for the master account (EUR figures). */
   overdraft: OverdraftStatus
+  /** Outstanding internal-loan principal (EUR), part of `score.inputs.totalExposure`. */
+  internalLoanExposureEur: number
 }
 
 /**
@@ -145,6 +147,7 @@ export async function gatherGuaranteeProfile(
   // The deposit is a separate registry from the master account, so this never
   // reduces the master account's free equity for leverage.
   let treasuryLendingExposure = 0
+  let internalLoanExposureEur = 0
   const financingKinds = ["leverage", "monetization", "project_funding", "treasury_lending", "internal_loan"] as const
   for (const kind of financingKinds) {
     try {
@@ -187,6 +190,7 @@ export async function gatherGuaranteeProfile(
         if (exposureEur <= 0) continue
         totalExposure += exposureEur
         if (kind === "treasury_lending") treasuryLendingExposure += exposureEur
+        if (kind === "internal_loan") internalLoanExposureEur += exposureEur
         if (kind === "leverage") {
           leverageLoad += exposureEur
           // Only CASH-funded leverage (treasury/master/naftahub) credits real
@@ -473,7 +477,7 @@ export async function gatherGuaranteeProfile(
     }
   }
 
-  return { score, currency: BASE, overdraft }
+  return { score, currency: BASE, overdraft, internalLoanExposureEur }
 }
 
 export interface FinancingRingfence {

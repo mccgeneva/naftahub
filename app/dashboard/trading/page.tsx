@@ -2917,6 +2917,24 @@ export default function TradingPage() {
                 placeholder="you@company.com"
               />
             </div>
+            <div className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+              <p className="text-sm font-semibold text-foreground">Funding rules for these tokens</p>
+              <ul className="flex list-disc flex-col gap-1.5 pl-4 text-xs leading-relaxed text-muted-foreground text-pretty">
+                <li>
+                  <span className="font-medium text-foreground">Your own money:</span> the ROI credited every month is
+                  fully withdrawable.
+                </li>
+                <li>
+                  <span className="font-medium text-foreground">Internal loan funds:</span> accepted. The monthly ROI is
+                  credited to your master account but stays blocked and accumulates. It becomes withdrawable only when you
+                  close this investment and exit the Treuhand AG Hedge Fund.
+                </li>
+                <li>
+                  <span className="font-medium text-foreground">Leveraged funds:</span> not accepted. An application
+                  that needs leverage money is refused.
+                </li>
+              </ul>
+            </div>
             <div className="flex items-start gap-2 rounded-lg border border-border bg-secondary/20 p-3">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <p className="text-[11px] text-muted-foreground text-pretty">
