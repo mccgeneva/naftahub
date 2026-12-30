@@ -307,6 +307,10 @@ export function buildTradingFundPosts(req: ApprovalRequest, now: Date = new Date
   // its ROI; a position funded with the client's own real money pays freely-
   // withdrawable ROI.
   const leverageFunded = (req.payload as { leverageFunded?: boolean } | undefined)?.leverageFunded === true
+  // Funded with internal-loan proceeds: every ROI is credited but stays locked
+  // until the position is closed (admin exit or term expiry), then all of it
+  // becomes withdrawable at once.
+  const loanFunded = (req.payload as { loanFunded?: boolean } | undefined)?.loanFunded === true
 
   // 2. Fixed 25% monthly ROI, in arrears and pause-aware — the first payment
   //    matures one full ACTIVE month after activation, then each active month,
@@ -331,7 +335,8 @@ export function buildTradingFundPosts(req: ApprovalRequest, now: Date = new Date
       // (a terminated investment shows no locked ROI). ROI already unlocked
       // before the exit was earned and stays credited.
       if (leverageFunded && adminCloseMs != null && adminCloseMs < unlockMs) continue
-      const locked = leverageFunded && nowMs < unlockMs
+      const loanLocked = loanFunded && nowMs < terminationMs
+      const locked = loanLocked || (leverageFunded && nowMs < unlockMs)
       posts.push({
         id: tradingFundRoiId(req.id, period.index),
         direction: "credit",
@@ -342,7 +347,9 @@ export function buildTradingFundPosts(req: ApprovalRequest, now: Date = new Date
         counterparty: FUND_LABEL,
         reference: req.id,
         category: "NAFTAhub Trading — Fund ROI",
-        comment: locked
+        comment: loanLocked
+          ? `Month ${period.index} of ${TRADING_FUND_TERM_MONTHS} — ${(TRADING_FUND_MONTHLY_ROI * 100).toFixed(0)}% ROI on the ${FUND_LABEL}${tokenNote}. Internal-loan funded: credited but locked (not withdrawable) until this investment is closed.`
+          : locked
           ? `Month ${period.index} of ${TRADING_FUND_TERM_MONTHS} — ${(TRADING_FUND_MONTHLY_ROI * 100).toFixed(0)}% ROI on the ${FUND_LABEL}${tokenNote}. Leverage-funded: credited but locked (not withdrawable) until ${new Date(unlockMs).toISOString().slice(0, 10)} — ${TRADING_FUND_ROI_LOCK_MONTHS} months from this credit.`
           : `Month ${period.index} of ${TRADING_FUND_TERM_MONTHS} — ${(TRADING_FUND_MONTHLY_ROI * 100).toFixed(0)}% ROI on the ${FUND_LABEL}${tokenNote}.`,
       })

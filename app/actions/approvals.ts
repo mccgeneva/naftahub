@@ -813,10 +813,11 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
     input.payload = payloadObj
   }
 
+  let treuhandFundingRefusal: string | null = null
   if (input.kind === "ppp" || input.kind === "trading_fund") {
     try {
       const config = await getGuaranteeConfig()
-      const { score } = await gatherGuaranteeProfile(session.id, config)
+      const { score, internalLoanExposureEur } = await gatherGuaranteeProfile(session.id, config)
       const payloadObj = (input.payload ?? {}) as Record<string, unknown>
       const recIn = (payloadObj.record ?? {}) as Record<string, unknown>
       // An existing loan elsewhere on the account must not lock ROI on a program
@@ -837,14 +838,35 @@ export async function submitApproval(input: SubmitApprovalInput): Promise<Submit
         rec.leverageFunded = leverageFunded
         payloadObj.record = rec
       } else {
-        // Treuhand stores its fields at the payload root.
-        payloadObj.leverageFunded = leverageFunded
+        // Treuhand AG Hedge Fund tokens may be bought with the client's own money,
+        // or with internal-loan proceeds. Leverage and other borrowed funds are
+        // refused. Loan-funded positions keep all ROI locked until the position
+        // is closed; own-money positions pay freely withdrawable ROI.
+        const loanEur = Math.max(0, internalLoanExposureEur ?? 0)
+        const otherBorrowedEur = Math.max(0, exposureEur - loanEur)
+        const ownPlusLoanEur = Math.max(0, (score.inputs.availableBalance ?? 0) - otherBorrowedEur)
+        let loanFunded = false
+        if (amountEur > freeEur + 0.01) {
+          if (loanEur > 0.01 && amountEur <= ownPlusLoanEur + 0.01) {
+            loanFunded = true
+          } else {
+            const fmt = (n: number) =>
+              `EUR ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            treuhandFundingRefusal =
+              `Treuhand AG Hedge Fund tokens can only be purchased with your own money or with funds from an approved internal loan — leveraged funds are not accepted. ` +
+              `Your own free funds are ${fmt(freeEur)}${loanEur > 0.01 ? ` and your usable internal-loan funds bring this to ${fmt(Math.max(freeEur, ownPlusLoanEur))}` : ""}. ` +
+              `Reduce the amount, add your own funds, or apply for an internal loan.`
+          }
+        }
+        payloadObj.leverageFunded = false
+        payloadObj.loanFunded = loanFunded
       }
       input.payload = payloadObj
     } catch (err) {
       console.log("[v0] ROI funding-source detection failed (defaulting to freely withdrawable):", (err as Error).message)
     }
   }
+  if (treuhandFundingRefusal) return { ok: false, error: treuhandFundingRefusal }
 
   try {
     const request = await insertApproval({
