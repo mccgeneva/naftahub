@@ -310,12 +310,22 @@ export async function completeOnboardingAccount(id: string): Promise<OnboardingR
 /** Delete records; returns the blob pathnames so the caller can remove the files. */
 export async function deleteOnboardingRequests(ids: string[]): Promise<string[]> {
   await ensureTable()
-  const { rows } = await query<{ passport_pathname: string; kyc_pathname: string | null; utility_pathname: string | null }>(
+  const { rows } = await query<{
+    passport_pathname: string
+    kyc_pathname: string | null
+    utility_pathname: string | null
+    status: string
+  }>(
     `DELETE FROM onboarding_requests WHERE id = ANY($1::text[])
-     RETURNING passport_pathname, kyc_pathname, utility_pathname`,
+     RETURNING passport_pathname, kyc_pathname, utility_pathname, status`,
     [ids],
   )
-  return rows.flatMap((r) => [r.passport_pathname, r.kyc_pathname, r.utility_pathname]).filter((p): p is string => !!p)
+  // A completed request's files now back the created client account's KYC
+  // documents, so they are kept when the enrolment record is removed.
+  return rows
+    .filter((r) => r.status !== "onboarded")
+    .flatMap((r) => [r.passport_pathname, r.kyc_pathname, r.utility_pathname])
+    .filter((p): p is string => !!p)
 }
 
 /** Submissions from one IP in the last `minutes` — abuse guard for the public form. */

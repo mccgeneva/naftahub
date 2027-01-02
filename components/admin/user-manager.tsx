@@ -56,6 +56,8 @@ import type {
   EditUserInput,
 } from "@/app/actions/admin-users"
 import { KycDocumentManager } from "@/components/admin/kyc-document-manager"
+import { ApprovedApplicationsInbox, docCount } from "@/components/admin/approved-applications-inbox"
+import type { OnboardingRequest } from "@/lib/onboarding-types"
 import type { UserStatus, AccountRelationship } from "@/lib/profile-types"
 import { RELATIONSHIP_OPTIONS, relationshipLabel, relationshipCode } from "@/lib/account-hierarchy"
 import { upload } from "@vercel/blob/client"
@@ -171,6 +173,9 @@ export function UserManager() {
   const [kycAnalyzing, setKycAnalyzing] = useState(false)
   const [kycResult, setKycResult] = useState<KycAnalysisResult | null>(null)
   const [kycFileName, setKycFileName] = useState("")
+  // Approved enrolment request the create form was pre-filled from.
+  const [onboardingSource, setOnboardingSource] = useState<OnboardingRequest | null>(null)
+  const [inboxRefresh, setInboxRefresh] = useState(0)
   const kycInputRef = useRef<HTMLInputElement | null>(null)
 
   // Edit form
@@ -278,7 +283,70 @@ export function UserManager() {
     setKycResult(null)
     setKycFileName("")
     setKycAnalyzing(false)
+    setOnboardingSource(null)
     if (kycInputRef.current) kycInputRef.current.value = ""
+  }
+
+  const openFromOnboarding = (r: OnboardingRequest) => {
+    resetCreateForm()
+    const kyc = (r.kycAnalysis ?? {}) as Record<string, unknown>
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+    setFullName(r.fullName || r.passportCheck?.fullName || "")
+    setCompany(r.company || str(kyc.company) || str(kyc.companyName))
+    setRole(str(kyc.role) || str(kyc.title))
+    setEmail(r.email)
+    setPhone(r.phone)
+    setNationality(r.passportCheck?.country || r.country)
+    setAddress(str((r.utilityAnalysis as Record<string, unknown> | null)?.address) || str(kyc.address))
+    setWebsite(str(kyc.website))
+    setAccountBadge(
+      r.tier === "visitor" ? "Visitor Account" : r.tier === "avantgarde" ? "Avant-garde Account" : "PRO Account",
+    )
+
+    const documents: KycAnalysisResult["documents"] = [
+      { pathname: r.passportPathname, type: "passport", label: "Passport", pageNumber: 1 },
+    ]
+    if (r.kycPathname) {
+      documents.push({ pathname: r.kycPathname, type: "other", label: r.kycFilename || "KYC document", pageNumber: 1 })
+    }
+    if (r.utilityPathname) {
+      documents.push({
+        pathname: r.utilityPathname,
+        type: "proof_of_address",
+        label: r.utilityFilename || "Utility bill",
+        pageNumber: 1,
+      })
+    }
+    const pc = r.passportCheck
+    const nameParts = (pc?.fullName || r.fullName).trim().split(/\s+/)
+    setKycResult({
+      fields: {
+        fullName: r.fullName,
+        company: r.company,
+        role: "",
+        email: r.email,
+        phone: r.phone,
+        nationality: r.country,
+        address: "",
+        website: "",
+      },
+      passportMeta: pc
+        ? {
+            type: "P",
+            passportNo: pc.passportNo,
+            surname: nameParts.length > 1 ? nameParts[nameParts.length - 1] : "",
+            givenNames: nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : nameParts[0] ?? "",
+            validUntil: pc.validUntil,
+            country: pc.country,
+          }
+        : null,
+      passportImagePathname: r.passportContentType.startsWith("image/") ? r.passportPathname : null,
+      documents,
+      pdfPathname: r.kycContentType === "application/pdf" && r.kycPathname ? r.kycPathname : "",
+    })
+    setKycFileName(`Enrolment ${r.accountRequestRef || r.id}`)
+    setOnboardingSource(r)
+    setCreateOpen(true)
   }
 
   // Render the uploaded PDF to page images in the browser, upload them directly
@@ -415,6 +483,17 @@ export function UserManager() {
 
     setUsers((prev) => [res.user, ...prev])
     setCreateOpen(false)
+    if (onboardingSource) {
+      const sourceId = onboardingSource.id
+      setOnboardingSource(null)
+      fetch("/api/admin/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-passcode": ADMIN_PASSCODE },
+        body: JSON.stringify({ passcode: ADMIN_PASSCODE, op: "complete", id: sourceId }),
+      })
+        .catch(() => toast.error("Account created, but the enrolment request could not be marked completed."))
+        .finally(() => setInboxRefresh((n) => n + 1))
+    }
     setReveal({
       email: res.user.email,
       password: res.tempPassword ?? res.user.password,
@@ -657,13 +736,23 @@ export function UserManager() {
               </p>
             </div>
           </div>
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button
+            onClick={() => {
+              if (onboardingSource) resetCreateForm()
+              setCreateOpen(true)
+            }}
+          >
             <UserPlus className="mr-2 h-4 w-4" />
             New client
           </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        <ApprovedApplicationsInbox
+          passcode={ADMIN_PASSCODE}
+          refreshKey={inboxRefresh}
+          onOpen={openFromOnboarding}
+        />
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -823,6 +912,20 @@ export function UserManager() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex-1 space-y-4 overflow-y-auto py-2 pr-1">
+            {onboardingSource && (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-foreground">
+                <p className="font-medium">Pre-filled from an approved enrolment request</p>
+                <p className="mt-0.5 text-muted-foreground text-pretty">
+                  {onboardingSource.fullName} · {docCount(onboardingSource)} documents attached. Review the
+                  details, then create the account — the request is marked completed automatically.
+                </p>
+                {onboardingSource.message && (
+                  <p className="mt-2 rounded-md bg-background p-2 text-muted-foreground">
+                    &ldquo;{onboardingSource.message}&rdquo;
+                  </p>
+                )}
+              </div>
+            )}
             {/* KYC PDF auto-fill */}
             <div className="rounded-lg border border-dashed border-border bg-secondary/30 p-4">
               <div className="flex items-start gap-3">
