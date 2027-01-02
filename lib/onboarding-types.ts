@@ -1,13 +1,17 @@
-export const ONBOARDING_STATUSES = ["new", "contacted", "in_progress", "onboarded", "declined"] as const
+export const ONBOARDING_STATUSES = ["new", "contacted", "in_progress", "approved", "onboarded", "declined"] as const
 export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number]
 
 export const ONBOARDING_STATUS_LABELS: Record<OnboardingStatus, string> = {
   new: "New",
   contacted: "Contacted",
   in_progress: "In progress",
-  onboarded: "Onboarded",
-  declined: "Declined",
+  approved: "Approved · account on hold",
+  onboarded: "Account completed",
+  declined: "Rejected",
 }
+
+/** Statuses that still need a decision (the Inbox). */
+export const ONBOARDING_OPEN_STATUSES: readonly OnboardingStatus[] = ["new", "contacted", "in_progress"]
 
 export interface OnboardingPassportCheck {
   isPassport: boolean
@@ -49,6 +53,12 @@ export interface OnboardingRequest {
   tier: OnboardingTier | null
   termsVersion: string | null
   termsAcceptedAt: string | null
+  readAt: string | null
+  approvedAt: string | null
+  accountRequestRef: string | null
+  rejectionReason: string | null
+  rejectedAt: string | null
+  rejectionEmailedAt: string | null
 }
 
 export const ONBOARDING_TIERS = ["visitor", "pro", "avantgarde"] as const
