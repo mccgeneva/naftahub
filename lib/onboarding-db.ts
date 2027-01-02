@@ -49,6 +49,12 @@ async function ensureTable(): Promise<void> {
       ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_content_type TEXT;
       ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_filename TEXT;
       ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_analysis JSONB;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS account_request_ref TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS rejection_emailed_at TIMESTAMPTZ;
     `)
       .then(() => undefined)
       .catch((err) => {
@@ -88,6 +94,12 @@ interface Row {
   tier: string | null
   terms_version: string | null
   terms_accepted_at: Date | string | null
+  read_at: Date | string | null
+  approved_at: Date | string | null
+  account_request_ref: string | null
+  rejection_reason: string | null
+  rejected_at: Date | string | null
+  rejection_emailed_at: Date | string | null
 }
 
 const iso = (v: Date | string) => (typeof v === "string" ? v : v.toISOString())
@@ -122,6 +134,12 @@ function mapRow(r: Row): OnboardingRequest {
     tier: (ONBOARDING_TIERS as readonly string[]).includes(r.tier ?? "") ? (r.tier as OnboardingTier) : null,
     termsVersion: r.terms_version,
     termsAcceptedAt: r.terms_accepted_at ? iso(r.terms_accepted_at) : null,
+    readAt: r.read_at ? iso(r.read_at) : null,
+    approvedAt: r.approved_at ? iso(r.approved_at) : null,
+    accountRequestRef: r.account_request_ref,
+    rejectionReason: r.rejection_reason,
+    rejectedAt: r.rejected_at ? iso(r.rejected_at) : null,
+    rejectionEmailedAt: r.rejection_emailed_at ? iso(r.rejection_emailed_at) : null,
   }
 }
 
@@ -210,12 +228,94 @@ export async function listOnboardingRequests(limit = 200): Promise<OnboardingReq
   return rows.map(mapRow)
 }
 
+/** Unread requests still awaiting a decision — drives the admin badge. */
 export async function countNewOnboardingRequests(): Promise<number> {
   await ensureTable()
   const { rows } = await query<{ n: string }>(
-    `SELECT COUNT(*)::text AS n FROM onboarding_requests WHERE status = 'new'`,
+    `SELECT COUNT(*)::text AS n FROM onboarding_requests
+      WHERE read_at IS NULL AND status IN ('new','contacted','in_progress')`,
   )
   return Number(rows[0]?.n ?? 0)
+}
+
+export async function getOnboardingRequest(id: string): Promise<OnboardingRequest | null> {
+  await ensureTable()
+  const { rows } = await query<Row>(`SELECT * FROM onboarding_requests WHERE id = $1`, [id])
+  return rows[0] ? mapRow(rows[0]) : null
+}
+
+export async function setOnboardingRead(ids: string[], read: boolean): Promise<OnboardingRequest[]> {
+  await ensureTable()
+  const { rows } = await query<Row>(
+    `UPDATE onboarding_requests
+        SET read_at = CASE WHEN $2::boolean THEN COALESCE(read_at, now()) ELSE NULL END
+      WHERE id = ANY($1::text[]) RETURNING *`,
+    [ids, read],
+  )
+  return rows.map(mapRow)
+}
+
+/**
+ * Approve: the request (with all its documents) becomes an account-opening
+ * request parked ON HOLD for an administrator to complete later. Only open
+ * (undecided) requests can be approved.
+ */
+export async function approveOnboardingRequests(ids: string[]): Promise<OnboardingRequest[]> {
+  await ensureTable()
+  const { rows } = await query<Row>(
+    `UPDATE onboarding_requests
+        SET status = 'approved', approved_at = now(), read_at = COALESCE(read_at, now()),
+            account_request_ref = COALESCE(account_request_ref, 'ACR-' || upper(substr(md5(id || now()::text), 1, 8))),
+            updated_at = now()
+      WHERE id = ANY($1::text[]) AND status IN ('new','contacted','in_progress')
+      RETURNING *`,
+    [ids],
+  )
+  return rows.map(mapRow)
+}
+
+export async function rejectOnboardingRequest(id: string, reason: string): Promise<OnboardingRequest | null> {
+  await ensureTable()
+  const { rows } = await query<Row>(
+    `UPDATE onboarding_requests
+        SET status = 'declined', rejection_reason = $2, rejected_at = now(),
+            read_at = COALESCE(read_at, now()), updated_at = now()
+      WHERE id = $1 AND status IN ('new','contacted','in_progress')
+      RETURNING *`,
+    [id, reason],
+  )
+  return rows[0] ? mapRow(rows[0]) : null
+}
+
+export async function markRejectionEmailed(id: string): Promise<OnboardingRequest | null> {
+  await ensureTable()
+  const { rows } = await query<Row>(
+    `UPDATE onboarding_requests SET rejection_emailed_at = now() WHERE id = $1 RETURNING *`,
+    [id],
+  )
+  return rows[0] ? mapRow(rows[0]) : null
+}
+
+/** Move an on-hold account request to completed once the admin has opened the account. */
+export async function completeOnboardingAccount(id: string): Promise<OnboardingRequest | null> {
+  await ensureTable()
+  const { rows } = await query<Row>(
+    `UPDATE onboarding_requests SET status = 'onboarded', updated_at = now()
+      WHERE id = $1 AND status = 'approved' RETURNING *`,
+    [id],
+  )
+  return rows[0] ? mapRow(rows[0]) : null
+}
+
+/** Delete records; returns the blob pathnames so the caller can remove the files. */
+export async function deleteOnboardingRequests(ids: string[]): Promise<string[]> {
+  await ensureTable()
+  const { rows } = await query<{ passport_pathname: string; kyc_pathname: string | null; utility_pathname: string | null }>(
+    `DELETE FROM onboarding_requests WHERE id = ANY($1::text[])
+     RETURNING passport_pathname, kyc_pathname, utility_pathname`,
+    [ids],
+  )
+  return rows.flatMap((r) => [r.passport_pathname, r.kyc_pathname, r.utility_pathname]).filter((p): p is string => !!p)
 }
 
 /** Submissions from one IP in the last `minutes` — abuse guard for the public form. */
