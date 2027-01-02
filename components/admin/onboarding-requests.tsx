@@ -15,7 +15,7 @@ import {
   type OnboardingRequest,
   type OnboardingStatus,
 } from "@/lib/onboarding-types"
-import { downloadFile } from "@/lib/download-file"
+import { downloadFile, prepareFile, saveFile } from "@/lib/download-file"
 
 function docUrl(pathname: string, passcode: string, ct?: string | null) {
   const q = new URLSearchParams({ pathname, p: passcode })
@@ -57,14 +57,60 @@ function DocPreview({ pathname, ct, passcode, label }: { pathname: string; ct: s
       ) : (
         <img src={url} alt={label} className="max-h-56 w-full rounded-md border border-border object-contain bg-muted/40" />
       )}
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 gap-2"
-        onClick={() => downloadFile(url, pathname.split("/").pop() ?? label)}
-      >
-        <Download className="h-4 w-4" aria-hidden="true" /> Open {label.toLowerCase()}
+      <DocDownloadButton url={url} filename={pathname.split("/").pop() ?? label} label={label} />
+    </div>
+  )
+}
+
+function DocDownloadButton({ url, filename, label }: { url: string; filename: string; label: string }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading")
+
+  const load = useCallback(() => {
+    setState("loading")
+    prepareFile(url, filename).then((f) => {
+      setFile(f)
+      setState(f ? "ready" : "error")
+    })
+  }, [url, filename])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const onClick = () => {
+    if (file) {
+      void saveFile(file)
+      return
+    }
+    if (state === "error") {
+      load()
+      return
+    }
+    void downloadFile(url, filename).then((ok) => {
+      if (!ok) toast.error(`Could not download the ${label.toLowerCase()}. Please try again.`)
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Button type="button" variant="outline" className="h-11 gap-2" onClick={onClick} disabled={state === "loading"}>
+        {state === "loading" ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : state === "error" ? (
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Download className="h-4 w-4" aria-hidden="true" />
+        )}
+        {state === "loading"
+          ? `Preparing ${label.toLowerCase()}…`
+          : state === "error"
+            ? `Retry ${label.toLowerCase()}`
+            : `Download ${label.toLowerCase()}`}
       </Button>
+      {state === "error" && (
+        <p className="text-xs text-destructive">The file could not be loaded. Tap to retry.</p>
+      )}
     </div>
   )
 }

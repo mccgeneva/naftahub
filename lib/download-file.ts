@@ -19,6 +19,50 @@ const EXT_BY_MIME: Record<string, string> = {
   "image/heic": "heic",
   "image/heif": "heif",
   "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+}
+
+/** Fetch a file ahead of time so it can later be saved straight from a tap. */
+export async function prepareFile(url: string, filename?: string): Promise<File | null> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`fetch failed: ${res.status}`)
+    const raw = await res.blob()
+    const declared = (raw.type || "").split(";")[0].trim().toLowerCase()
+    const mime = (await sniffMime(raw)) ?? (declared || "application/octet-stream")
+    const blob = mime === declared ? raw : new Blob([raw], { type: mime })
+    const name = withExtension(filename && filename.trim() ? filename.trim() : "document", EXT_BY_MIME[mime])
+    return new File([blob], name, { type: mime })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Save an already-fetched file. Call directly from a click handler (no await
+ * before it): iOS only opens the share sheet while the tap is still active.
+ */
+export function saveFile(file: File): Promise<boolean> {
+  const nav = navigator as Navigator & { canShare?: (data: { files: File[] }) => boolean }
+  const fallback = () => {
+    const objectUrl = URL.createObjectURL(file)
+    const a = document.createElement("a")
+    a.href = objectUrl
+    a.download = file.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 4000)
+    return true
+  }
+  if (typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
+    return nav
+      .share({ files: [file], title: file.name })
+      .then(() => true)
+      .catch((err: Error) => (err.name === "AbortError" ? true : fallback()))
+  }
+  return Promise.resolve(fallback())
 }
 
 // Stored blobs are sometimes served with a wrong or generic Content-Type, so the
