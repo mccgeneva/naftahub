@@ -298,6 +298,29 @@ const docComplianceSchema = z.object({
 })
 
 /**
+ * Returns the plain text of a Word document (.docx via mammoth, legacy .doc via
+ * word-extractor), or null when the file isn't a Word document.
+ */
+async function extractWordText(buffer: Buffer, mediaType: string, filename: string): Promise<string | null> {
+  const name = filename.toLowerCase()
+  const isZip = buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b
+  const isOle = buffer.length >= 4 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0
+  const isDocx = isZip && (mediaType.includes("wordprocessingml") || name.endsWith(".docx"))
+  const isDoc = isOle && (mediaType === "application/msword" || name.endsWith(".doc"))
+  if (isDocx) {
+    const { default: mammoth } = await import("mammoth")
+    const { value } = await mammoth.extractRawText({ buffer })
+    return value.trim()
+  }
+  if (isDoc) {
+    const { default: WordExtractor } = await import("word-extractor")
+    const extracted = await new WordExtractor().extract(buffer)
+    return extracted.getBody().trim()
+  }
+  return null
+}
+
+/**
  * Analyse one uploaded document for the dossier. Never throws — on any failure
  * it returns a populated `error` so a single bad file can't abort the batch.
  */
@@ -326,6 +349,15 @@ export async function analyzeDocumentCompliance(
     // Never trust the stored/declared content type — sniff the real bytes so a
     // PNG-rendered onboarding page isn't sent to the model as (wrongly) JPEG.
     const mediaType = detectMediaType(buffer, doc.contentType || (doc.isImage ? "image/jpeg" : "application/pdf"))
+    // The model can't read Word files directly, so extract their text instead.
+    const wordText = await extractWordText(buffer, mediaType, doc.filename)
+    const documentPart =
+      wordText !== null
+        ? {
+            type: "text" as const,
+            text: `Document content (extracted from a Word file):\n\n${wordText.slice(0, 60000) || "[The Word file contained no readable text.]"}`,
+          }
+        : { type: "file" as const, data: new Uint8Array(buffer), mediaType }
     const { output } = await generateText({
       model: KYC_MODEL,
       output: Output.object({ schema: docComplianceSchema }),
@@ -343,7 +375,7 @@ export async function analyzeDocumentCompliance(
                 "Compare the document against the identity on file, flag any concerns, and assign a risk level. " +
                 "Use empty strings / empty arrays where information is absent. Be precise and factual.",
             },
-            { type: "file" as const, data: new Uint8Array(buffer), mediaType },
+            documentPart,
           ],
         },
       ],
