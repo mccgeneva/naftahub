@@ -16,6 +16,7 @@
 import { adminActionAuthorized } from "@/lib/admin-auth"
 import { normalizeAccountBadge } from "@/lib/account-tier"
 import { logActivity } from "@/app/actions/log-activity"
+import { sendWelcomeEmail } from "@/lib/welcome-email"
 import {
   listDynamicUsers,
   getDynamicUserById,
@@ -97,7 +98,7 @@ export type AdminUsersResult =
   | { ok: false; error: string }
 
 export type AdminUserMutation =
-  | { ok: true; user: AdminUserView; tempPassword?: string }
+  | { ok: true; user: AdminUserView; tempPassword?: string; welcomeEmailSent?: boolean; welcomeEmailTo?: string }
   | { ok: false; error: string }
 
 async function requireAdmin(passcode: string): Promise<void> {
@@ -190,6 +191,7 @@ export interface CreateUserInput {
   passcode: string
   email?: string // optional — auto-generated when omitted
   password?: string // optional — auto-generated when omitted
+  welcomeEmailTo?: string // where to send the welcome + sign-in email
   fullName: string
   company: string
   role?: string
@@ -372,7 +374,33 @@ export async function createUser(input: CreateUserInput): Promise<AdminUserMutat
       },
     })
 
-    return { ok: true, user: toView(rec), tempPassword }
+    // Welcome email: an explicit recipient wins; otherwise use the login email
+    // only when the admin typed it (auto-generated usernames aren't real inboxes).
+    const welcomeTo = (input.welcomeEmailTo?.trim() || (input.email?.trim() ? email : "")).toLowerCase()
+    let welcomeEmailSent = false
+    if (welcomeTo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(welcomeTo)) {
+      welcomeEmailSent = await sendWelcomeEmail({
+        to: welcomeTo,
+        name: profile.fullName || profile.company,
+        username: email,
+        password: tempPassword,
+        tier: input.accountBadge ? normalizeAccountBadge(input.accountBadge) : undefined,
+      })
+      await logActivity({
+        action: welcomeEmailSent ? "Welcome email sent to new client" : "Welcome email could not be sent",
+        category: "Administration / User Management",
+        user: input.adminName || "Administrator",
+        details: { account: profile.fullName, email, recipient: welcomeTo, result: welcomeEmailSent ? "sent" : "failed" },
+      })
+    }
+
+    return {
+      ok: true,
+      user: toView(rec),
+      tempPassword,
+      welcomeEmailSent,
+      welcomeEmailTo: welcomeTo || undefined,
+    }
   } catch (err) {
     return { ok: false, error: friendlyError(err) }
   }
