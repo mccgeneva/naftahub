@@ -16,10 +16,18 @@ async function callOnboarding<T>(passcode: string, body: Record<string, unknown>
   const res = await fetch("/api/admin/onboarding", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-admin-passcode": passcode },
-    body: JSON.stringify({ passcode, ...body }),
+    body: JSON.stringify({ pin: passcode, ...body }),
     cache: "no-store",
   })
-  return (await res.json().catch(() => ({ ok: false, error: "Request failed." }))) as T
+  const data = (await res.json().catch(() => ({ ok: false, error: "Request failed." }))) as {
+    ok?: boolean
+    error?: string
+    reason?: string
+  }
+  if (data && data.ok === false && !data.error && data.reason === "unauthorized") {
+    data.error = "Admin session not authorized — unlock the panel again."
+  }
+  return data as T
 }
 
 export function docCount(r: OnboardingRequest): number {
