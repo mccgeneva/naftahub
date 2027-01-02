@@ -18,7 +18,7 @@ import type {
   DocComplianceAnalysis,
   KycVerdict,
 } from "@/lib/kyc-types"
-import { docAnalysisModel } from "@/lib/ai-models"
+import { docAnalysisModel, documentReaderModels } from "@/lib/ai-models"
 
 // All KYC document analysis runs on the proprietor's own Anthropic account
 // (see lib/ai-models.ts) using the top Opus reasoning tier. Claude reads images
@@ -520,24 +520,53 @@ export async function extractOnboardingFields(
     wordText !== null
       ? { type: "text" as const, text: `Document content (extracted from a Word file):\n\n${wordText.slice(0, 60000)}` }
       : { type: "file" as const, data: new Uint8Array(buffer), mediaType }
-  const { output } = await generateText({
-    model: KYC_MODEL,
-    output: Output.object({ schema: onboardingFieldsSchema }),
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text:
-              "A prospective client uploaded this document to apply to the platform. Read it and extract the applicant's " +
-              "identity and contact details to pre-fill the application form. Transcribe exactly what is printed — never " +
-              "guess or invent. Use an empty string for anything that is not present.",
-          },
-          documentPart,
-        ],
-      },
-    ],
-  })
-  return output
+  // Plain-text JSON instead of Output.object: the current Claude models reject
+  // the forced tool_choice that structured output relies on.
+  const instructions =
+    "A prospective client uploaded this document to apply to the platform. Read it and extract the applicant's " +
+    "identity and contact details to pre-fill the application form. Transcribe exactly what is printed — never " +
+    "guess or invent. Use an empty string for anything that is not present.\n\n" +
+    "Reply with ONLY one JSON object (no markdown, no commentary) with exactly these string keys:\n" +
+    '{"documentType":"","fullName":"","email":"","phone":"","country":"","nationality":"","company":"",' +
+    '"address":"","dateOfBirth":"","passportNo":"","validUntil":""}\n' +
+    "fullName: given names then surname. country and nationality in English. dateOfBirth and validUntil as YYYY-MM-DD. " +
+    "phone with country code if printed. address on one line."
+
+  let lastError: unknown = null
+  for (const model of documentReaderModels()) {
+    try {
+      const { text } = await generateText({
+        model,
+        messages: [{ role: "user", content: [{ type: "text", text: instructions }, documentPart] }],
+      })
+      const parsed = parseOnboardingJson(text)
+      if (parsed) return parsed
+      lastError = new Error("Model reply contained no readable JSON.")
+    } catch (err) {
+      lastError = err
+      console.error("[onboarding] extraction attempt failed:", err instanceof Error ? err.message : err)
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Document could not be read.")
+}
+
+function parseOnboardingJson(text: string): OnboardingExtractedFields | null {
+  const start = text.indexOf("{")
+  const end = text.lastIndexOf("}")
+  if (start === -1 || end <= start) return null
+  let raw: unknown
+  try {
+    raw = JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return null
+  }
+  if (!raw || typeof raw !== "object") return null
+  const obj = raw as Record<string, unknown>
+  const keys = Object.keys(onboardingFieldsSchema.shape) as (keyof OnboardingExtractedFields)[]
+  const out = {} as OnboardingExtractedFields
+  for (const k of keys) {
+    const v = obj[k]
+    out[k] = typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : ""
+  }
+  return keys.some((k) => k !== "documentType" && out[k]) ? out : null
 }
