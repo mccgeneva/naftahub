@@ -55,6 +55,9 @@ export async function POST(req: Request) {
   const kycPathname = clean(body.kycPathname, 400) || null
   const kycContentType = kycPathname ? clean(body.kycContentType, 60).toLowerCase() || "application/pdf" : null
   const kycFilename = kycPathname ? clean(body.kycFilename, 200) || "KYC document" : null
+  const utilityPathname = clean(body.utilityPathname, 400)
+  const utilityContentType = clean(body.utilityContentType, 60).toLowerCase() || "application/pdf"
+  const utilityFilename = clean(body.utilityFilename, 200) || "Proof of address"
 
   if (!fullName) return NextResponse.json({ ok: false, error: "Please enter your full name." }, { status: 400 })
   if (!EMAIL_RE.test(email))
@@ -64,6 +67,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Please upload a copy of your passport." }, { status: 400 })
   if (kycPathname && (!validPath(kycPathname) || !isKycType(kycContentType ?? "")))
     return NextResponse.json({ ok: false, error: "The KYC document could not be accepted." }, { status: 400 })
+  if (!utilityPathname || !validPath(utilityPathname) || !isKycType(utilityContentType))
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Please upload a proof of address: a bank statement, an energy invoice or a tax declaration for your home.",
+      },
+      { status: 400 },
+    )
   if (body.consent !== true)
     return NextResponse.json({ ok: false, error: "Please confirm you agree to the review of your documents." }, { status: 400 })
   const tier = clean(body.tier, 20) as OnboardingTier
@@ -101,6 +112,9 @@ export async function POST(req: Request) {
       kycPathname,
       kycContentType,
       kycFilename,
+      utilityPathname,
+      utilityContentType,
+      utilityFilename,
       ip,
       userAgent,
       tier,
@@ -138,16 +152,39 @@ export async function POST(req: Request) {
           errors.push(`KYC document: ${(err as Error)?.message ?? "analysis failed"}`)
         }
       }
+      let utilityAnalysis: unknown = null
+      if (!isAnalyzableKyc(utilityContentType)) {
+        errors.push(
+          "Proof of address: this file format can't be read automatically — it is saved for manual review (open it below).",
+        )
+      } else {
+        try {
+          utilityAnalysis = await analyzeDocumentCompliance(
+            {
+              id: `${id}-utility`,
+              label: "Proof of address (bank statement, energy invoice or home tax declaration)",
+              filename: utilityFilename,
+              pathname: utilityPathname,
+              contentType: utilityContentType,
+              isImage: utilityContentType.startsWith("image/"),
+            },
+            { fullName, country },
+          )
+        } catch (err) {
+          errors.push(`Proof of address: ${(err as Error)?.message ?? "analysis failed"}`)
+        }
+      }
       await saveOnboardingAnalysis(id, {
         passportCheck,
         kycAnalysis,
+        utilityAnalysis,
         error: errors.length ? errors.join(" · ") : null,
       }).catch(() => undefined)
 
       await notifyAllAdminsOfClientRequest({
         customerName: fullName,
         title: `New ${ONBOARDING_TIER_LABELS[tier]} enrolment request — ${fullName}`,
-        body: `${fullName}${company ? ` (${company})` : ""} · ${email} · ${phone} submitted a passport${
+        body: `${fullName}${company ? ` (${company})` : ""} · ${email} · ${phone} submitted a passport, a proof of address${
           kycPathname ? " and a KYC document" : ""
         } to join the platform. Review and contact them to complete onboarding.`,
         href: "/dashboard/admin?view=onboarding",

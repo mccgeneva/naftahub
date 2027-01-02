@@ -239,6 +239,18 @@ function RequestCard({ r, passcode, onUpdated }: { r: OnboardingRequest; passcod
           {r.kycPathname && (
             <DocPreview pathname={r.kycPathname} ct={r.kycContentType} passcode={passcode} label="KYC document" />
           )}
+          {r.utilityPathname ? (
+            <DocPreview
+              pathname={r.utilityPathname}
+              ct={r.utilityContentType}
+              passcode={passcode}
+              label="Proof of address"
+            />
+          ) : (
+            <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
+              No proof of address (submitted before it became required).
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2 border-t border-border pt-4">

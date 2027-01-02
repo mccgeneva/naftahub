@@ -45,6 +45,10 @@ async function ensureTable(): Promise<void> {
       ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS tier TEXT;
       ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS terms_version TEXT;
       ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_pathname TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_content_type TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_filename TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS utility_analysis JSONB;
     `)
       .then(() => undefined)
       .catch((err) => {
@@ -72,6 +76,10 @@ interface Row {
   kyc_filename: string | null
   passport_check: unknown
   kyc_analysis: unknown
+  utility_pathname: string | null
+  utility_content_type: string | null
+  utility_filename: string | null
+  utility_analysis: unknown
   analysis_status: string
   analysis_error: string | null
   status: string
@@ -102,6 +110,10 @@ function mapRow(r: Row): OnboardingRequest {
     kycFilename: r.kyc_filename,
     passportCheck: (r.passport_check as OnboardingRequest["passportCheck"]) ?? null,
     kycAnalysis: (r.kyc_analysis as OnboardingRequest["kycAnalysis"]) ?? null,
+    utilityPathname: r.utility_pathname,
+    utilityContentType: r.utility_content_type,
+    utilityFilename: r.utility_filename,
+    utilityAnalysis: (r.utility_analysis as OnboardingRequest["utilityAnalysis"]) ?? null,
     analysisStatus: (r.analysis_status as OnboardingRequest["analysisStatus"]) ?? "pending",
     analysisError: r.analysis_error,
     status: (r.status as OnboardingStatus) ?? "new",
@@ -126,6 +138,9 @@ export interface NewOnboardingRequest {
   kycPathname: string | null
   kycContentType: string | null
   kycFilename: string | null
+  utilityPathname: string
+  utilityContentType: string
+  utilityFilename: string
   ip: string | null
   userAgent: string | null
   tier: OnboardingTier
@@ -137,8 +152,9 @@ export async function insertOnboardingRequest(input: NewOnboardingRequest): Prom
   await query(
     `INSERT INTO onboarding_requests
        (id, full_name, email, phone, country, company, message, passport_pathname, passport_content_type,
-        kyc_pathname, kyc_content_type, kyc_filename, ip, user_agent, tier, terms_version, terms_accepted_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now())
+        kyc_pathname, kyc_content_type, kyc_filename, ip, user_agent, tier, terms_version, terms_accepted_at,
+        utility_pathname, utility_content_type, utility_filename)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),$17,$18,$19)
      ON CONFLICT (id) DO NOTHING`,
     [
       input.id,
@@ -157,19 +173,22 @@ export async function insertOnboardingRequest(input: NewOnboardingRequest): Prom
       input.userAgent,
       input.tier,
       input.termsVersion,
+      input.utilityPathname,
+      input.utilityContentType,
+      input.utilityFilename,
     ],
   )
 }
 
 export async function saveOnboardingAnalysis(
   id: string,
-  result: { passportCheck: unknown; kycAnalysis: unknown; error: string | null },
+  result: { passportCheck: unknown; kycAnalysis: unknown; utilityAnalysis?: unknown; error: string | null },
 ): Promise<void> {
   await ensureTable()
   await query(
     `UPDATE onboarding_requests
         SET passport_check = $2::jsonb, kyc_analysis = $3::jsonb,
-            analysis_status = $4, analysis_error = $5, updated_at = now()
+            analysis_status = $4, analysis_error = $5, utility_analysis = $6::jsonb, updated_at = now()
       WHERE id = $1`,
     [
       id,
@@ -177,6 +196,7 @@ export async function saveOnboardingAnalysis(
       result.kycAnalysis == null ? null : JSON.stringify(result.kycAnalysis),
       result.error ? "failed" : "done",
       result.error,
+      result.utilityAnalysis == null ? null : JSON.stringify(result.utilityAnalysis),
     ],
   )
 }

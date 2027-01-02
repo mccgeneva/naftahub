@@ -37,6 +37,10 @@ export interface OnboardingRequest {
   kycFilename: string | null
   passportCheck: OnboardingPassportCheck | null
   kycAnalysis: Record<string, unknown> | null
+  utilityPathname: string | null
+  utilityContentType: string | null
+  utilityFilename: string | null
+  utilityAnalysis: Record<string, unknown> | null
   analysisStatus: "pending" | "done" | "failed"
   analysisError: string | null
   status: OnboardingStatus

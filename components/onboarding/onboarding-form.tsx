@@ -264,6 +264,9 @@ export function OnboardingForm() {
   const [kycPath, setKycPath] = useState<string | null>(null)
   const [passportScan, setPassportScan] = useState<{ state: ScanState; message: string }>({ state: "idle", message: "" })
   const [kycScan, setKycScan] = useState<{ state: ScanState; message: string }>({ state: "idle", message: "" })
+  const [utility, setUtility] = useState<File | null>(null)
+  const [utilityPath, setUtilityPath] = useState<string | null>(null)
+  const [utilityScan, setUtilityScan] = useState<{ state: ScanState; message: string }>({ state: "idle", message: "" })
   const [extracted, setExtracted] = useState<ExtractedFields>({})
   const [tier, setTier] = useState<OnboardingTier | null>(null)
   const [readToEnd, setReadToEnd] = useState(false)
@@ -273,7 +276,7 @@ export function OnboardingForm() {
   const [error, setError] = useState("")
   const [reference, setReference] = useState<string | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
-  const uploadSeq = useRef({ passport: 0, kyc: 0 })
+  const uploadSeq = useRef({ passport: 0, kyc: 0, utility: 0 })
 
   const applyFields = (f: ExtractedFields) => {
     if (f.fullName) setFullName((v) => v || f.fullName!)
@@ -302,10 +305,10 @@ export function OnboardingForm() {
       f.dateOfBirth && "date of birth",
     ].filter(Boolean) as string[]
 
-  const handleFile = async (kind: "passport" | "kyc", file: File | null) => {
-    const setFile = kind === "passport" ? setPassport : setKyc
-    const setPath = kind === "passport" ? setPassportPath : setKycPath
-    const setScan = kind === "passport" ? setPassportScan : setKycScan
+  const handleFile = async (kind: "passport" | "kyc" | "utility", file: File | null) => {
+    const setFile = kind === "passport" ? setPassport : kind === "kyc" ? setKyc : setUtility
+    const setPath = kind === "passport" ? setPassportPath : kind === "kyc" ? setKycPath : setUtilityPath
+    const setScan = kind === "passport" ? setPassportScan : kind === "kyc" ? setKycScan : setUtilityScan
     const seq = ++uploadSeq.current[kind]
     setFile(file)
     setPath(null)
@@ -313,7 +316,7 @@ export function OnboardingForm() {
     if (!file) return setScan({ state: "idle", message: "" })
     if (file.size > MAX_BYTES) return setScan({ state: "error", message: `${file.name} is larger than 15 MB.` })
 
-    const label = kind === "passport" ? "passport" : "KYC document"
+    const label = kind === "passport" ? "passport" : kind === "kyc" ? "KYC document" : "proof of address"
     const ext = kind === "passport" ? extFor(file) : kycExtFor(file)
     const contentType = kind === "passport" ? contentTypeFor(file) : kycContentTypeFor(file)
     try {
@@ -356,13 +359,19 @@ export function OnboardingForm() {
     }
   }
 
-  const scanning = [passportScan.state, kycScan.state].some((s) => s === "uploading" || s === "scanning")
+  const scanning = [passportScan.state, kycScan.state, utilityScan.state].some(
+    (s) => s === "uploading" || s === "scanning",
+  )
 
   const validate = (s: number): string => {
     if (s === 0) {
       if (!passport) return "Please upload a copy of your passport."
       if (!passportPath) return scanning ? "Please wait until your passport has finished uploading." : "Please upload your passport again."
       if (kyc && !kycPath) return scanning ? "Please wait until your KYC document has finished uploading." : "Please upload your KYC document again."
+      if (!utility)
+        return "Please upload a proof of address: a bank statement, an energy invoice or a tax declaration for your home."
+      if (!utilityPath)
+        return scanning ? "Please wait until your proof of address has finished uploading." : "Please upload your proof of address again."
     }
     if (s === 1) {
       if (!fullName.trim()) return "Please enter your full name."
@@ -419,6 +428,9 @@ export function OnboardingForm() {
           kycPathname: kycPath,
           kycContentType: kyc && kycPath ? kycContentTypeFor(kyc) : null,
           kycFilename: kyc && kycPath ? kyc.name : null,
+          utilityPathname: utilityPath,
+          utilityContentType: utility && utilityPath ? kycContentTypeFor(utility) : null,
+          utilityFilename: utility && utilityPath ? utility.name : null,
         }),
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; reference?: string }
@@ -499,6 +511,16 @@ export function OnboardingForm() {
             onChange={(f) => handleFile("kyc", f)}
           />
           <ScanStatus state={kycScan.state} message={kycScan.message} />
+          <FilePicker
+            id="onb-utility"
+            label="Proof of address (utility bill)"
+            hint="Bank account statement, energy invoice or tax declaration for your home — dated within 3 months where possible · PDF, Word or image · max 15 MB"
+            accept={KYC_ACCEPT}
+            file={utility}
+            onChange={(f) => handleFile("utility", f)}
+            required
+          />
+          <ScanStatus state={utilityScan.state} message={utilityScan.message} />
         </section>
       )}
 
