@@ -6,7 +6,14 @@ import {
   insertOnboardingRequest,
   saveOnboardingAnalysis,
 } from "@/lib/onboarding-db"
-import { ONBOARDING_BLOB_PREFIX } from "@/lib/onboarding-types"
+import {
+  ONBOARDING_BLOB_PREFIX,
+  ONBOARDING_TIERS,
+  ONBOARDING_TIER_LABELS,
+  type OnboardingTier,
+} from "@/lib/onboarding-types"
+import { TERMS_META } from "@/lib/terms-content"
+import { COST_CATALOGUE_META } from "@/lib/cost-catalogue"
 import { notifyAllAdminsOfClientRequest } from "@/lib/notify-admins"
 
 export const runtime = "nodejs"
@@ -59,6 +66,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "The KYC document could not be accepted." }, { status: 400 })
   if (body.consent !== true)
     return NextResponse.json({ ok: false, error: "Please confirm you agree to the review of your documents." }, { status: 400 })
+  const tier = clean(body.tier, 20) as OnboardingTier
+  if (!(ONBOARDING_TIERS as readonly string[]).includes(tier))
+    return NextResponse.json({ ok: false, error: "Please choose a membership tier." }, { status: 400 })
+  if (body.termsAccepted !== true)
+    return NextResponse.json(
+      { ok: false, error: "Please read and accept the platform agreement, terms and costs." },
+      { status: 400 },
+    )
+  const termsVersion = `Terms ${TERMS_META.version} · Costs ${COST_CATALOGUE_META.version}`
 
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || null
   const userAgent = req.headers.get("user-agent")?.slice(0, 300) ?? null
@@ -87,6 +103,8 @@ export async function POST(req: Request) {
       kycFilename,
       ip,
       userAgent,
+      tier,
+      termsVersion,
     })
 
     // Analyse after the response so the applicant isn't kept waiting.
@@ -128,7 +146,7 @@ export async function POST(req: Request) {
 
       await notifyAllAdminsOfClientRequest({
         customerName: fullName,
-        title: `New enrolment request — ${fullName}`,
+        title: `New ${ONBOARDING_TIER_LABELS[tier]} enrolment request — ${fullName}`,
         body: `${fullName}${company ? ` (${company})` : ""} · ${email} · ${phone} submitted a passport${
           kycPathname ? " and a KYC document" : ""
         } to join the platform. Review and contact them to complete onboarding.`,
