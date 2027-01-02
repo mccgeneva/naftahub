@@ -1054,7 +1054,7 @@ export function UserManager() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Visitor Account">Visitor Account (read-only trial)</SelectItem>
+                    <SelectItem value="Visitor Account">Visitor Account</SelectItem>
                     <SelectItem value="PRO Account">PRO Account</SelectItem>
                     <SelectItem value="Avant-garde Account">Avant-garde Account</SelectItem>
                   </SelectContent>
@@ -1227,7 +1227,7 @@ export function UserManager() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Visitor Account">Visitor Account (read-only trial)</SelectItem>
+                    <SelectItem value="Visitor Account">Visitor Account</SelectItem>
                     <SelectItem value="PRO Account">PRO Account</SelectItem>
                     <SelectItem value="Avant-garde Account">Avant-garde Account</SelectItem>
                   </SelectContent>

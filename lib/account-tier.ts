@@ -2,8 +2,8 @@
 // (legacy "Client Account", a blank value, "Institutional", etc.) is normalised
 // so a client never sees an account type the platform does not offer.
 //
-// - "Visitor Account"    → pre-subscription test account: read-only, top-up only,
-//                          no treasury payout. KYC is filled and ready to upgrade.
+// - "Visitor Account"    → real entry-level account: sends and receives payments;
+//                          no trading, instrument issuance or treasury payout.
 // - "PRO Account"        → default paid tier (also the fallback for unknown badges).
 // - "Avant-garde Account"→ institutional / high-net-worth membership.
 //

@@ -23,10 +23,10 @@ export function VisitorReadOnlyBanner() {
       <div className="flex items-start gap-2.5">
         <Eye className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden />
         <p className="text-pretty leading-relaxed text-foreground">
-          <span className="font-semibold">Visitor account — read-only.</span>{" "}
+          <span className="font-semibold">Visitor account.</span>{" "}
           <span className="text-muted-foreground">
-            You can explore the platform and receive incoming top-ups, but payments, trading and treasury
-            operations are disabled. Your KYC is on file and ready — upgrade anytime.
+            You can send and receive payments. Trading, instruments and treasury operations need PRO or
+            Avant-Garde — upgrade anytime.
           </span>
         </p>
       </div>
