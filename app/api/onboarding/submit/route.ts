@@ -19,7 +19,9 @@ const WORD_TYPES = new Set([
 ])
 const isImageType = (t: string) => /^image\/[a-z0-9.+-]+$/.test(t) && t !== "image/svg+xml"
 const isPassportType = (t: string) => isImageType(t) || t === "application/pdf"
-const isKycType = (t: string) => isPassportType(t) || WORD_TYPES.has(t)
+// Any document type is stored for manual review; only these are auto-analysed.
+const isKycType = (t: string) => /^(image|application|text)\/[a-z0-9.+-]+$/.test(t) && t !== "image/svg+xml"
+const isAnalyzableKyc = (t: string) => isPassportType(t) || WORD_TYPES.has(t)
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
@@ -97,7 +99,11 @@ export async function POST(req: Request) {
       } catch (err) {
         errors.push(`Passport: ${(err as Error)?.message ?? "analysis failed"}`)
       }
-      if (kycPathname) {
+      if (kycPathname && !isAnalyzableKyc(kycContentType ?? "")) {
+        errors.push(
+          "KYC document: this file format can't be read automatically — it is saved for manual review (open it below).",
+        )
+      } else if (kycPathname) {
         try {
           kycAnalysis = await analyzeDocumentCompliance(
             {

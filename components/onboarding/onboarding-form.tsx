@@ -12,8 +12,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { CountryCombobox } from "@/components/country-combobox"
 
 const PASSPORT_ACCEPT = "image/*,application/pdf,.pdf,.heic,.heif"
-const KYC_ACCEPT =
-  "image/*,application/pdf,.pdf,.heic,.heif,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+// No `accept` filter for KYC: iOS greys out any file outside the list (e.g. Pages
+// files or documents saved without an extension), so every file stays selectable.
+const KYC_ACCEPT = undefined
 const MAX_BYTES = 15 * 1024 * 1024
 
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -54,6 +55,23 @@ function contentTypeFor(file: File) {
   return IMAGE_EXT[ext] ?? "image/jpeg"
 }
 
+function kycExtFor(file: File) {
+  const known = extFor(file)
+  const nameExt = file.name.includes(".") ? (file.name.split(".").pop()?.toLowerCase() ?? "") : ""
+  const isKnown = known === "pdf" || known === "docx" || known === "doc" || file.type.startsWith("image/") || !!IMAGE_EXT[nameExt]
+  if (isKnown) return known
+  return /^[a-z0-9]{1,8}$/.test(nameExt) ? nameExt : "bin"
+}
+
+function kycContentTypeFor(file: File) {
+  if (file.type) return file.type
+  const ext = kycExtFor(file)
+  if (ext === "pdf") return "application/pdf"
+  if (ext === "docx") return DOCX_TYPE
+  if (ext === "doc") return DOC_TYPE
+  return IMAGE_EXT[ext] ?? "application/octet-stream"
+}
+
 function FilePicker({
   id,
   label,
@@ -69,7 +87,7 @@ function FilePicker({
   file: File | null
   onChange: (f: File | null) => void
   required?: boolean
-  accept: string
+  accept?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
@@ -154,10 +172,10 @@ export function OnboardingForm() {
       let kycBlob: { pathname: string } | null = null
       if (kyc) {
         setStage("Uploading KYC document…")
-        kycBlob = await upload(`onboarding/${stamp}-kyc.${extFor(kyc)}`, kyc, {
+        kycBlob = await upload(`onboarding/${stamp}-kyc.${kycExtFor(kyc)}`, kyc, {
           access: "public",
           handleUploadUrl: "/api/onboarding/blob-upload",
-          contentType: contentTypeFor(kyc),
+          contentType: kycContentTypeFor(kyc),
         })
       }
 
@@ -176,7 +194,7 @@ export function OnboardingForm() {
           passportPathname: passportBlob.pathname,
           passportContentType: contentTypeFor(passport),
           kycPathname: kycBlob?.pathname ?? null,
-          kycContentType: kyc ? contentTypeFor(kyc) : null,
+          kycContentType: kyc ? kycContentTypeFor(kyc) : null,
           kycFilename: kyc?.name ?? null,
         }),
       })
@@ -253,7 +271,7 @@ export function OnboardingForm() {
       <FilePicker
         id="onb-kyc"
         label="KYC document"
-        hint="PDF, Word (.doc/.docx) or any image · max 15 MB"
+        hint="Any document — PDF, Word, Pages or image · max 15 MB"
         accept={KYC_ACCEPT}
         file={kyc}
         onChange={setKyc}
