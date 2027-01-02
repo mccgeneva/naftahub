@@ -496,8 +496,16 @@ export function UserManager() {
       fetch("/api/admin/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-admin-passcode": ADMIN_PASSCODE },
-        body: JSON.stringify({ passcode: ADMIN_PASSCODE, op: "complete", id: sourceId }),
+        body: JSON.stringify({ pin: ADMIN_PASSCODE, op: "complete", id: sourceId }),
       })
+        .then((r) => r.json().catch(() => ({ ok: false })))
+        .then((data: { ok?: boolean; error?: string }) => {
+          if (!data?.ok) {
+            toast.error("Account created, but the enrolment request could not be marked completed.", {
+              description: data?.error,
+            })
+          }
+        })
         .catch(() => toast.error("Account created, but the enrolment request could not be marked completed."))
         .finally(() => setInboxRefresh((n) => n + 1))
     }
