@@ -31,7 +31,13 @@ export async function GET(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.searchParams.get("pathname")
-  if (!pathname || !pathname.startsWith("identity/")) {
+  // Onboarding documents are admin-only: they belong to people with no account,
+  // so a signed-in session is not enough to view them.
+  const isOnboardingDoc = !!pathname?.startsWith("onboarding/")
+  if (isOnboardingDoc && !pinOk) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+  if (!pathname || pathname.includes("..") || !(pathname.startsWith("identity/") || isOnboardingDoc)) {
     return NextResponse.json({ error: "Invalid pathname" }, { status: 400 })
   }
 

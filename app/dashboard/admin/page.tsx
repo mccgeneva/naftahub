@@ -152,6 +152,8 @@ import { LegalDeskManager } from "@/components/admin/legal-desk-manager"
 import { VerbiageDeskManager } from "@/components/admin/verbiage-desk-manager"
   import { SectionAccessManager } from "@/components/admin/section-access-manager"
   import { DemoIdLog } from "@/components/admin/demo-id-log"
+  import { OnboardingRequests } from "@/components/admin/onboarding-requests"
+  import { UserPlus as UserPlusIcon } from "lucide-react"
   import { SubAccountsManager } from "@/components/admin/sub-accounts-manager"
 import { resetServerAccountDataForUser } from "@/app/actions/reset-account"
 import { listUsers, type AdminUserView } from "@/app/actions/admin-users"
@@ -646,6 +648,25 @@ export default function AdminPage() {
         // Non-fatal: the Equity Releases tile just shows 0 if it can't load.
       }
     })()
+    return () => {
+      cancelled = true
+    }
+  }, [unlocked, activeView])
+
+  const [onboardingNewCount, setOnboardingNewCount] = useState(0)
+  useEffect(() => {
+    if (!unlocked) return
+    let cancelled = false
+    fetch("/api/admin/onboarding", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: ADMIN_PASSCODE, op: "count" }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.ok) setOnboardingNewCount(Number(d.count) || 0)
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -2471,6 +2492,7 @@ export default function AdminPage() {
     { id: "section-swiftrouting", view: "swiftrouting", label: "SWIFT Routing", count: pendingSwiftRoutingCount, icon: Send },
     { id: "section-incomingswift", view: "incomingswift", label: "Incoming SWIFT", count: pendingIncomingSwiftCount, icon: Inbox },
     { id: "section-equityrelease", view: "equityrelease", label: "Equity Releases", count: pendingEquityReleaseCount, icon: PiggyBank },
+    { id: "section-onboarding", view: "onboarding", label: "Enrolment Requests", count: onboardingNewCount, icon: UserPlusIcon },
     { id: "section-paymaster", view: "paymaster", label: "Paymaster Accounts", count: pendingPaymasterCount, icon: Landmark },
     { id: "section-subaccounts", view: "subaccounts", label: "Sub-Account Requests", count: pendingSubAccountCount, icon: Layers },
     { id: "section-membership", view: "membership", label: "Membership Upgrades", count: pendingMembershipCount, icon: Award },
@@ -2583,6 +2605,7 @@ export default function AdminPage() {
     { id: "instrumentexit", label: "Instrument Exit Requests", description: "Clients requesting to settle out (exit) a bank instrument. Apply a cashback % to the settlement cost, then confirm.", icon: DoorOpen, count: instrumentExitRequests },
     { id: "paymaster", label: "Paymaster", description: "Approve Paymaster accounts, set the customer fee revenue share, and review generated service agreements.", icon: Landmark, count: pendingPaymasterCount },
     { id: "equityrelease", label: "Equity Releases", description: "Review customer requests to release blocked equity. Negotiate the amount, terms and timing, then approve (now or scheduled) or decline.", icon: PiggyBank, count: pendingEquityReleaseCount },
+    { id: "onboarding", label: "Enrolment Requests", description: "Prospective clients who asked to join from the sign-in page. Review their analysed passport and KYC documents, then contact them to complete onboarding.", icon: UserPlusIcon, count: onboardingNewCount },
     { id: "duediligence", label: "Due Diligence", description: "Monitor every counterparty KYC investigation customers run: requester, NQAi risk outcome, audit trail and the customer's decision.", icon: ScanSearch, count: 0 },
         { id: "reconciliation", label: "Reconciliation", description: "Automated payment reconciliation engine.", icon: Repeat, count: 0 },
         { id: "treasury", label: "Treasury Services", description: "Security deposits and 1:10 leverage.", icon: Landmark, count: 0 },
@@ -5737,6 +5760,7 @@ export default function AdminPage() {
 
             {activeView === "sectionaccess" && <SectionAccessManager passcode={ADMIN_PASSCODE} />}
             {activeView === "demoid" && <DemoIdLog passcode={ADMIN_PASSCODE} />}
+            {activeView === "onboarding" && <OnboardingRequests passcode={ADMIN_PASSCODE} />}
             {activeView === "subaccounts" && <SubAccountsManager passcode={ADMIN_PASSCODE} />}
 
       {activeView === "traceability" && (
