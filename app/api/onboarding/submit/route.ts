@@ -1,0 +1,142 @@
+import { after, NextResponse } from "next/server"
+import { randomUUID } from "node:crypto"
+import { analyzeDocumentCompliance, verifyPassportImage } from "@/lib/kyc-analyze"
+import {
+  countRecentOnboardingFromIp,
+  insertOnboardingRequest,
+  saveOnboardingAnalysis,
+} from "@/lib/onboarding-db"
+import { ONBOARDING_BLOB_PREFIX } from "@/lib/onboarding-types"
+import { notifyAllAdminsOfClientRequest } from "@/lib/notify-admins"
+
+export const runtime = "nodejs"
+export const maxDuration = 120
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const ALLOWED_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/heic",
+  "image/heif",
+  "image/webp",
+  "application/pdf",
+])
+
+const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
+
+function validPath(p: string) {
+  return p.startsWith(ONBOARDING_BLOB_PREFIX) && !p.includes("..")
+}
+
+export async function POST(req: Request) {
+  let body: Record<string, unknown>
+  try {
+    body = (await req.json()) as Record<string, unknown>
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 })
+  }
+
+  const fullName = clean(body.fullName, 120)
+  const email = clean(body.email, 160).toLowerCase()
+  const phone = clean(body.phone, 40)
+  const country = clean(body.country, 80)
+  const company = clean(body.company, 160)
+  const message = clean(body.message, 2000)
+  const passportPathname = clean(body.passportPathname, 400)
+  const passportContentType = clean(body.passportContentType, 60).toLowerCase() || "image/jpeg"
+  const kycPathname = clean(body.kycPathname, 400) || null
+  const kycContentType = kycPathname ? clean(body.kycContentType, 60).toLowerCase() || "application/pdf" : null
+  const kycFilename = kycPathname ? clean(body.kycFilename, 200) || "KYC document" : null
+
+  if (!fullName) return NextResponse.json({ ok: false, error: "Please enter your full name." }, { status: 400 })
+  if (!EMAIL_RE.test(email))
+    return NextResponse.json({ ok: false, error: "Please enter a valid email address." }, { status: 400 })
+  if (!phone) return NextResponse.json({ ok: false, error: "Please enter a phone number." }, { status: 400 })
+  if (!passportPathname || !validPath(passportPathname) || !ALLOWED_TYPES.has(passportContentType))
+    return NextResponse.json({ ok: false, error: "Please upload a copy of your passport." }, { status: 400 })
+  if (kycPathname && (!validPath(kycPathname) || !ALLOWED_TYPES.has(kycContentType ?? "")))
+    return NextResponse.json({ ok: false, error: "The KYC document could not be accepted." }, { status: 400 })
+  if (body.consent !== true)
+    return NextResponse.json({ ok: false, error: "Please confirm you agree to the review of your documents." }, { status: 400 })
+
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || null
+  const userAgent = req.headers.get("user-agent")?.slice(0, 300) ?? null
+
+  try {
+    if (ip && (await countRecentOnboardingFromIp(ip, 60)) >= 5) {
+      return NextResponse.json(
+        { ok: false, error: "Too many requests from this connection. Please try again later." },
+        { status: 429 },
+      )
+    }
+
+    const id = `ONB-${randomUUID().slice(0, 8).toUpperCase()}`
+    await insertOnboardingRequest({
+      id,
+      fullName,
+      email,
+      phone,
+      country,
+      company,
+      message,
+      passportPathname,
+      passportContentType,
+      kycPathname,
+      kycContentType,
+      kycFilename,
+      ip,
+      userAgent,
+    })
+
+    // Analyse after the response so the applicant isn't kept waiting.
+    after(async () => {
+      let passportCheck: unknown = null
+      let kycAnalysis: unknown = null
+      const errors: string[] = []
+      try {
+        passportCheck = await verifyPassportImage(passportPathname, passportContentType)
+      } catch (err) {
+        errors.push(`Passport: ${(err as Error)?.message ?? "analysis failed"}`)
+      }
+      if (kycPathname) {
+        try {
+          kycAnalysis = await analyzeDocumentCompliance(
+            {
+              id: `${id}-kyc`,
+              label: "KYC document",
+              filename: kycFilename ?? "KYC document",
+              pathname: kycPathname,
+              contentType: kycContentType ?? "application/pdf",
+              isImage: (kycContentType ?? "").startsWith("image/"),
+            },
+            { fullName, country },
+          )
+        } catch (err) {
+          errors.push(`KYC document: ${(err as Error)?.message ?? "analysis failed"}`)
+        }
+      }
+      await saveOnboardingAnalysis(id, {
+        passportCheck,
+        kycAnalysis,
+        error: errors.length ? errors.join(" · ") : null,
+      }).catch(() => undefined)
+
+      await notifyAllAdminsOfClientRequest({
+        customerName: fullName,
+        title: `New enrolment request — ${fullName}`,
+        body: `${fullName}${company ? ` (${company})` : ""} · ${email} · ${phone} submitted a passport${
+          kycPathname ? " and a KYC document" : ""
+        } to join the platform. Review and contact them to complete onboarding.`,
+        href: "/dashboard/admin?view=onboarding",
+      })
+    })
+
+    return NextResponse.json({ ok: true, reference: id })
+  } catch (err) {
+    console.error("[onboarding] submit failed:", err)
+    return NextResponse.json(
+      { ok: false, error: "We couldn't save your request. Please try again." },
+      { status: 500 },
+    )
+  }
+}

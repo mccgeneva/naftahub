@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { RegulatoryDisclaimer } from "@/components/regulatory-disclaimer"
 import type { Metadata } from "next"
-import { ShieldAlert } from "lucide-react"
+import { ShieldAlert, UserPlus } from "lucide-react"
 import { LoginForm } from "@/components/login-form"
 import { DownloadAppButton } from "@/components/download-app-button"
 import { BrandLockup } from "@/components/brand-lockup"
@@ -52,6 +52,25 @@ export default async function LoginPage({
         <div className="rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8">
           <LoginForm />
           <DownloadAppButton />
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-5">
+          <div className="flex items-start gap-3">
+            <UserPlus className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">New to the platform?</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground text-pretty">
+                Request to enrol by uploading your passport and KYC documents. Our team will contact you to complete
+                onboarding.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/onboard"
+            className="inline-flex h-11 w-full items-center justify-center rounded-md border border-primary bg-background text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+          >
+            Request onboarding
+          </Link>
         </div>
 
         <div className="mt-6 rounded-lg border border-border bg-muted/40 p-4 text-center">
