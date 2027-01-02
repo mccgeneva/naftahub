@@ -43,12 +43,13 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 function DocPreview({ pathname, ct, passcode, label }: { pathname: string; ct: string | null; passcode: string; label: string }) {
   const url = docUrl(pathname, passcode, ct)
   const isPdf = (ct ?? "").includes("pdf") || /\.pdf$/i.test(pathname)
+  const isWord = (ct ?? "").includes("word") || /\.docx?$/i.test(pathname)
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      {isPdf ? (
+      {isPdf || isWord ? (
         <div className="flex h-28 items-center justify-center gap-2 rounded-md border border-border bg-muted/40 text-sm text-muted-foreground">
-          <FileText className="h-5 w-5" aria-hidden="true" /> PDF document
+          <FileText className="h-5 w-5" aria-hidden="true" /> {isWord ? "Word document" : "PDF document"}
         </div>
       ) : (
         <img src={url} alt={label} className="max-h-56 w-full rounded-md border border-border object-contain bg-muted/40" />

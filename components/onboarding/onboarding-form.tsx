@@ -11,21 +11,47 @@ import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { CountryCombobox } from "@/components/country-combobox"
 
-const ACCEPT = "image/jpeg,image/png,image/heic,image/heif,image/webp,application/pdf,.pdf,.heic"
+const PASSPORT_ACCEPT = "image/*,application/pdf,.pdf,.heic,.heif"
+const KYC_ACCEPT =
+  "image/*,application/pdf,.pdf,.heic,.heif,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const MAX_BYTES = 15 * 1024 * 1024
 
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const DOC_TYPE = "application/msword"
+
+const IMAGE_EXT: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  heic: "image/heic",
+  heif: "image/heif",
+  bmp: "image/bmp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+}
+
 function extFor(file: File) {
-  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return "pdf"
-  if (file.type === "image/png") return "png"
-  if (file.type === "image/webp") return "webp"
-  if (/heic|heif/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) return "heic"
-  return "jpg"
+  const nameExt = file.name.split(".").pop()?.toLowerCase() ?? ""
+  if (file.type === "application/pdf" || nameExt === "pdf") return "pdf"
+  if (file.type === DOCX_TYPE || nameExt === "docx") return "docx"
+  if (file.type === DOC_TYPE || nameExt === "doc") return "doc"
+  if (/heic|heif/i.test(file.type)) return "heic"
+  if (file.type.startsWith("image/")) {
+    const sub = file.type.slice(6).replace("jpeg", "jpg").replace("svg+xml", "svg")
+    return sub || "jpg"
+  }
+  return IMAGE_EXT[nameExt] ? nameExt : "jpg"
 }
 
 function contentTypeFor(file: File) {
   if (file.type) return file.type
   const ext = extFor(file)
-  return ext === "pdf" ? "application/pdf" : ext === "heic" ? "image/heic" : `image/${ext === "jpg" ? "jpeg" : ext}`
+  if (ext === "pdf") return "application/pdf"
+  if (ext === "docx") return DOCX_TYPE
+  if (ext === "doc") return DOC_TYPE
+  return IMAGE_EXT[ext] ?? "image/jpeg"
 }
 
 function FilePicker({
@@ -35,6 +61,7 @@ function FilePicker({
   file,
   onChange,
   required,
+  accept,
 }: {
   id: string
   label: string
@@ -42,6 +69,7 @@ function FilePicker({
   file: File | null
   onChange: (f: File | null) => void
   required?: boolean
+  accept: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
@@ -53,7 +81,7 @@ function FilePicker({
         ref={ref}
         id={id}
         type="file"
-        accept={ACCEPT}
+        accept={accept}
         className="sr-only"
         onChange={(e) => onChange(e.target.files?.[0] ?? null)}
       />
@@ -219,12 +247,14 @@ export function OnboardingForm() {
         hint="Photo or PDF of the bio-data page · max 15 MB"
         file={passport}
         onChange={setPassport}
+        accept={PASSPORT_ACCEPT}
         required
       />
       <FilePicker
         id="onb-kyc"
         label="KYC document"
-        hint="e.g. proof of address or company documents · max 15 MB"
+        hint="PDF, Word (.doc/.docx) or any image · max 15 MB"
+        accept={KYC_ACCEPT}
         file={kyc}
         onChange={setKyc}
       />

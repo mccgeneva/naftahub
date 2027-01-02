@@ -54,7 +54,11 @@ export async function GET(request: NextRequest) {
     "image/heic",
     "image/heif",
     "image/gif",
+    "image/bmp",
+    "image/tiff",
     "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ])
   const ctOverrideRaw = (request.nextUrl.searchParams.get("ct") ?? "").toLowerCase().trim()
   const ctOverride = CT_ALLOWLIST.has(ctOverrideRaw) ? ctOverrideRaw : ""

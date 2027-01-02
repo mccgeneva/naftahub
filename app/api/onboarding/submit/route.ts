@@ -13,14 +13,13 @@ export const runtime = "nodejs"
 export const maxDuration = 120
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const ALLOWED_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/heic",
-  "image/heif",
-  "image/webp",
-  "application/pdf",
+const WORD_TYPES = new Set([
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ])
+const isImageType = (t: string) => /^image\/[a-z0-9.+-]+$/.test(t) && t !== "image/svg+xml"
+const isPassportType = (t: string) => isImageType(t) || t === "application/pdf"
+const isKycType = (t: string) => isPassportType(t) || WORD_TYPES.has(t)
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
@@ -52,9 +51,9 @@ export async function POST(req: Request) {
   if (!EMAIL_RE.test(email))
     return NextResponse.json({ ok: false, error: "Please enter a valid email address." }, { status: 400 })
   if (!phone) return NextResponse.json({ ok: false, error: "Please enter a phone number." }, { status: 400 })
-  if (!passportPathname || !validPath(passportPathname) || !ALLOWED_TYPES.has(passportContentType))
+  if (!passportPathname || !validPath(passportPathname) || !isPassportType(passportContentType))
     return NextResponse.json({ ok: false, error: "Please upload a copy of your passport." }, { status: 400 })
-  if (kycPathname && (!validPath(kycPathname) || !ALLOWED_TYPES.has(kycContentType ?? "")))
+  if (kycPathname && (!validPath(kycPathname) || !isKycType(kycContentType ?? "")))
     return NextResponse.json({ ok: false, error: "The KYC document could not be accepted." }, { status: 400 })
   if (body.consent !== true)
     return NextResponse.json({ ok: false, error: "Please confirm you agree to the review of your documents." }, { status: 400 })
