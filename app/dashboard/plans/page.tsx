@@ -203,8 +203,9 @@ export default function PlansPage() {
           <div className="min-w-0">
             <p className="text-sm font-semibold text-foreground">You&apos;re on a Visitor account</p>
             <p className="text-xs text-muted-foreground text-pretty">
-              Your Visitor account is read-only: explore the platform and NQAi, and receive incoming top-ups,
-              but payments, trading and treasury operations stay locked until you subscribe. Your KYC is already
+              Your Visitor account can send and receive payments in any currency and any amount, and use NQAi
+              and Bankeka messaging. Currency exchange, trading, instruments, leverage and treasury operations
+              unlock when you subscribe. Your KYC is already
               on file, so choose a plan below to upgrade instantly — no re-verification needed.
             </p>
           </div>

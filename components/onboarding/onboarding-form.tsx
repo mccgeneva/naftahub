@@ -160,24 +160,63 @@ const STEPS = ["Documents", "Your details", "Membership", "Agreement"] as const
 
 const MEMBERSHIP_ROWS = COST_SECTIONS.find((s) => s.id === "membership")?.rows ?? []
 
-const TIER_CARDS: { id: OnboardingTier; match: string; summary: string; highlights: string[] }[] = [
+const TIER_CARDS: {
+  id: OnboardingTier
+  match: string
+  summary: string
+  highlights: string[]
+  excluded: string[]
+}[] = [
   {
     id: "visitor",
     match: "Visitor",
-    summary: "Explore the platform read-only before committing.",
-    highlights: ["View accounts and tools", "Messaging and NQAi console", "No transactions — upgrade anytime"],
+    summary: "Free banking account: send and receive payments with no membership fee.",
+    highlights: [
+      "Receive payments in any currency, any amount",
+      "Send payments in any currency, any amount (SWIFT, SEPA, instant transfers)",
+      "Multi-currency bank accounts with your own IBAN details",
+      "Transaction history and account overview",
+      "Payees and payment management",
+      "Bankeka secure messaging with the MCC team",
+      "NQAi AI co-pilot",
+      "Due-diligence tools",
+    ],
+    excluded: [
+      "Currency exchange and trading",
+      "Bank instruments, leverage and yield programs",
+      "Treasury payouts, sub-accounts, cards and paymaster",
+    ],
   },
   {
     id: "pro",
     match: "PRO",
     summary: "For active private investors and SMEs.",
-    highlights: ["Payments, FX and transfers", "Leverage, yield and trading", "Trading volume up to €5M / month"],
+    highlights: [
+      "Everything in Visitor, plus:",
+      "Live FX exchange between currencies",
+      "NAFTAhub trading, trading desk and commodity trading",
+      "Bank instruments (BG, SBLC, MTN), SWIFT MT103 / MT760",
+      "Leverage lines, internal loans and treasury services",
+      "Sub-accounts, cards, payment gateway and paymaster",
+      "Trading volume up to €5M / month",
+      "Dedicated account manager, email and phone support",
+    ],
+    excluded: ["Unlimited trading volume", "Priority instrument issuance and fiduciary custody"],
   },
   {
     id: "avantgarde",
     match: "Avant-Garde",
     summary: "For institutions and high-net-worth clients.",
-    highlights: ["Everything in PRO", "Institutional volumes and limits", "Priority treasury and desk access"],
+    highlights: [
+      "Everything in PRO, plus:",
+      "Unlimited trading volume",
+      "Priority SBLC / MTN / BG issuance",
+      "Yield / PPP program enrollment",
+      "Fiduciary and asset custody mandate",
+      "Institutional desk and securities settlement",
+      "Bespoke compliance and legal desk",
+    ],
+    excluded: [],
   },
 ]
 
@@ -585,6 +624,21 @@ export function OnboardingForm() {
                       </li>
                     ))}
                   </ul>
+                  {t.excluded.length > 0 && (
+                    <div className="flex flex-col gap-1 border-t border-border pt-3">
+                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Not included
+                      </span>
+                      <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+                        {t.excluded.map((x) => (
+                          <li key={x} className="flex items-start gap-2">
+                            <X className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>{x}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </button>
               )
             })}
