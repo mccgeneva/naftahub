@@ -44,12 +44,14 @@ function DocPreview({ pathname, ct, passcode, label }: { pathname: string; ct: s
   const url = docUrl(pathname, passcode, ct)
   const isPdf = (ct ?? "").includes("pdf") || /\.pdf$/i.test(pathname)
   const isWord = (ct ?? "").includes("word") || /\.docx?$/i.test(pathname)
+  const isImage = (ct ?? "").startsWith("image/")
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      {isPdf || isWord ? (
+      {!isImage ? (
         <div className="flex h-28 items-center justify-center gap-2 rounded-md border border-border bg-muted/40 text-sm text-muted-foreground">
-          <FileText className="h-5 w-5" aria-hidden="true" /> {isWord ? "Word document" : "PDF document"}
+          <FileText className="h-5 w-5" aria-hidden="true" />{" "}
+          {isWord ? "Word document" : isPdf ? "PDF document" : "Document"}
         </div>
       ) : (
         <img src={url} alt={label} className="max-h-56 w-full rounded-md border border-border object-contain bg-muted/40" />

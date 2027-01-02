@@ -20,9 +20,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         return {
           allowedContentTypes: [
             "image/*",
-            "application/pdf",
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/*",
+            "text/plain",
+            "text/rtf",
+            "text/csv",
           ],
           maximumSizeInBytes: 15 * 1024 * 1024,
           addRandomSuffix: true,
