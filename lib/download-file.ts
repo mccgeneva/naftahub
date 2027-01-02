@@ -56,13 +56,20 @@ export function saveFile(file: File): Promise<boolean> {
     setTimeout(() => URL.revokeObjectURL(objectUrl), 4000)
     return true
   }
-  if (typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
+  if (isShareable(file.type) && typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
     return nav
-      .share({ files: [file], title: file.name })
+      .share({ files: [file] })
       .then(() => true)
       .catch((err: Error) => (err.name === "AbortError" ? true : fallback()))
   }
   return Promise.resolve(fallback())
+}
+
+// iOS's Web Share sheet only carries images, PDFs, text, audio and video. For any
+// other type (e.g. Word .doc/.docx) it silently drops the file and shares just
+// the title text, so those are downloaded directly instead.
+function isShareable(mime: string): boolean {
+  return /^(image|text|audio|video)\//.test(mime) || mime === "application/pdf"
 }
 
 // Stored blobs are sometimes served with a wrong or generic Content-Type, so the
@@ -74,6 +81,7 @@ async function sniffMime(blob: Blob): Promise<string | null> {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png"
   if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif"
   if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "application/pdf"
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) return "application/msword"
   const ascii = String.fromCharCode(...b)
   if (ascii.startsWith("RIFF") && ascii.slice(8, 12) === "WEBP") return "image/webp"
   if (ascii.slice(4, 8) === "ftyp") {
@@ -106,9 +114,9 @@ export async function downloadFile(url: string, filename?: string): Promise<bool
     const nav = navigator as Navigator & {
       canShare?: (data: { files: File[] }) => boolean
     }
-    if (typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
+    if (isShareable(mime) && typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
       try {
-        await nav.share({ files: [file], title: name })
+        await nav.share({ files: [file] })
         return true
       } catch (err) {
         // User dismissed the share sheet — that's a successful "no-op", NOT a
