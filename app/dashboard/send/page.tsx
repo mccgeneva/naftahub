@@ -825,8 +825,7 @@ export default function SendMoneyPage() {
 
             {!canSendMoney && (
               <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-muted-foreground">
-                Your Visitor account is read-only, so outgoing transfers are disabled. You can still receive
-                incoming top-ups.{" "}
+                Outgoing transfers are not enabled on this account. You can still receive incoming top-ups.{" "}
                 <Link href="/dashboard/plans" className="font-medium text-foreground underline underline-offset-2">
                   Upgrade to send money.
                 </Link>

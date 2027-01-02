@@ -156,6 +156,7 @@ export function UserManager() {
   const [company, setCompany] = useState("")
   const [role, setRole] = useState("")
   const [email, setEmail] = useState("")
+  const [welcomeEmailTo, setWelcomeEmailTo] = useState("")
   const [password, setPassword] = useState("")
   const [phone, setPhone] = useState("")
   const [nationality, setNationality] = useState("")
@@ -272,6 +273,7 @@ export function UserManager() {
     setCompany("")
     setRole("")
     setEmail("")
+    setWelcomeEmailTo("")
     setPassword("")
     setPhone("")
     setNationality("")
@@ -295,6 +297,7 @@ export function UserManager() {
     setCompany(r.company || str(kyc.company) || str(kyc.companyName))
     setRole(str(kyc.role) || str(kyc.title))
     setEmail(r.email)
+    setWelcomeEmailTo(r.email)
     setPhone(r.phone)
     setNationality(r.passportCheck?.country || r.country)
     setAddress(str((r.utilityAnalysis as Record<string, unknown> | null)?.address) || str(kyc.address))
@@ -422,7 +425,10 @@ export function UserManager() {
       if (f.fullName) setFullName((v) => v || f.fullName)
       if (f.company) setCompany((v) => v || f.company)
       if (f.role) setRole((v) => v || f.role)
-      if (f.email) setEmail((v) => v || f.email)
+      if (f.email) {
+        setEmail((v) => v || f.email)
+        setWelcomeEmailTo((v) => v || f.email)
+      }
       if (f.phone) setPhone((v) => v || f.phone)
       if (f.nationality) setNationality((v) => v || f.nationality)
       if (f.address) setAddress((v) => v || f.address)
@@ -458,6 +464,7 @@ export function UserManager() {
       role: role.trim() || undefined,
       email: email.trim() || undefined,
       password: password.trim() || undefined,
+      welcomeEmailTo: welcomeEmailTo.trim() || undefined,
       phone: phone.trim() || undefined,
       nationality: nationality.trim() || undefined,
       address: address.trim() || undefined,
@@ -502,6 +509,13 @@ export function UserManager() {
     toast.success("Client account created", {
       description: `${res.user.fullName} (${res.user.company}) can now sign in.`,
     })
+    if (res.welcomeEmailSent) {
+      toast.success("Welcome email sent", { description: `Sign-in details sent to ${res.welcomeEmailTo}.` })
+    } else if (res.welcomeEmailTo) {
+      toast.error("Welcome email could not be sent", {
+        description: "Share the credentials shown on screen with the client manually.",
+      })
+    }
     logActivity({
       action: `Administrator created client account for ${res.user.fullName}`,
       category: "Administration / User Management",
@@ -1054,7 +1068,7 @@ export function UserManager() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Visitor Account">Visitor Account (read-only trial)</SelectItem>
+                    <SelectItem value="Visitor Account">Visitor Account</SelectItem>
                     <SelectItem value="PRO Account">PRO Account</SelectItem>
                     <SelectItem value="Avant-garde Account">Avant-garde Account</SelectItem>
                   </SelectContent>
@@ -1148,6 +1162,26 @@ export function UserManager() {
                 />
               </div>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="um-welcome">Send welcome email to</Label>
+              <Input
+                id="um-welcome"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Client's personal email"
+                value={welcomeEmailTo}
+                onChange={(e) => setWelcomeEmailTo(e.target.value)}
+                className="text-base"
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                The client receives a welcome message with the platform link, username and password, and a reminder
+                to change the password right away. If left blank, it goes to the login email when you typed one.
+              </p>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="um-phone">Phone (optional)</Label>
@@ -1227,7 +1261,7 @@ export function UserManager() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Visitor Account">Visitor Account (read-only trial)</SelectItem>
+                    <SelectItem value="Visitor Account">Visitor Account</SelectItem>
                     <SelectItem value="PRO Account">PRO Account</SelectItem>
                     <SelectItem value="Avant-garde Account">Avant-garde Account</SelectItem>
                   </SelectContent>

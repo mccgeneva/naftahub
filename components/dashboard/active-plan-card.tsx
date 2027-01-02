@@ -9,7 +9,7 @@ import { resolvePlatformTier } from "@/lib/platform-tier"
 const TIER_NOTE: Record<string, string> = {
   avantgarde: "Unlimited trading volume",
   pro: "Trading volume up to €5M / month",
-  visitor: "Read-only — upgrade to transact",
+  visitor: "Send & receive payments",
 }
 
 export function ActivePlanCard() {

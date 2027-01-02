@@ -150,7 +150,7 @@ export const COST_SECTIONS: CostSection[] = [
       {
         item: "Visitor",
         fee: "Free",
-        when: "Read-only trial. Upgrade to PRO or Avant-Garde at any time to transact.",
+        when: "Real account: send and receive payments. Upgrade to PRO or Avant-Garde for trading, instruments and treasury.",
       },
       {
         item: "PRO — annual membership",
