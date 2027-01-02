@@ -42,6 +42,18 @@ export interface OnboardingRequest {
   status: OnboardingStatus
   adminNote: string
   ip: string | null
+  tier: OnboardingTier | null
+  termsVersion: string | null
+  termsAcceptedAt: string | null
+}
+
+export const ONBOARDING_TIERS = ["visitor", "pro", "avantgarde"] as const
+export type OnboardingTier = (typeof ONBOARDING_TIERS)[number]
+
+export const ONBOARDING_TIER_LABELS: Record<OnboardingTier, string> = {
+  visitor: "Visitor",
+  pro: "PRO",
+  avantgarde: "Avant-Garde",
 }
 
 /** Blob path prefix for every onboarding upload. */

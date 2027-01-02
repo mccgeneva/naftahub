@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   ONBOARDING_STATUSES,
   ONBOARDING_STATUS_LABELS,
+  ONBOARDING_TIER_LABELS,
   type OnboardingRequest,
   type OnboardingStatus,
 } from "@/lib/onboarding-types"
@@ -107,6 +108,17 @@ function RequestCard({ r, passcode, onUpdated }: { r: OnboardingRequest; passcod
               {r.company ? `${r.company} · ` : ""}
               {r.country || "Country not given"} · {new Date(r.createdAt).toLocaleString()}
             </CardDescription>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Badge variant="secondary">
+                {r.tier ? `Applying for ${ONBOARDING_TIER_LABELS[r.tier]}` : "Tier not chosen"}
+              </Badge>
+              {r.termsAcceptedAt && (
+                <Badge variant="outline" className="font-normal">
+                  Terms accepted {new Date(r.termsAcceptedAt).toLocaleDateString()}
+                  {r.termsVersion ? ` · ${r.termsVersion}` : ""}
+                </Badge>
+              )}
+            </div>
           </div>
           <Badge variant="outline" className={STATUS_STYLE[r.status]}>
             {ONBOARDING_STATUS_LABELS[r.status]}

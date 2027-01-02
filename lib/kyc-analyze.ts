@@ -478,3 +478,66 @@ export async function synthesizeKycVerdict(
     return null
   }
 }
+
+// --- Public onboarding: read an uploaded document and pre-fill the form ------
+
+const onboardingFieldsSchema = z.object({
+  documentType: z.string().describe('What the document is, e.g. "Passport", "Client information sheet", "Utility bill".'),
+  fullName: z.string().describe("Full name of the applicant (given names then surname). Empty if not present."),
+  email: z.string().describe("Email address printed in the document. Empty if none."),
+  phone: z.string().describe("Phone number with country code if printed. Empty if none."),
+  country: z
+    .string()
+    .describe("Country of residence in English (e.g. 'Switzerland'). For a passport use the issuing country. Empty if unknown."),
+  nationality: z.string().describe("Nationality in English. Empty if unknown."),
+  company: z.string().describe("Company / legal entity name if the document is about a company. Empty if none."),
+  address: z.string().describe("Postal address on one line. Empty if none."),
+  dateOfBirth: z.string().describe("Date of birth as YYYY-MM-DD if present. Empty otherwise."),
+  passportNo: z.string().describe("Passport or ID document number. Empty if none."),
+  validUntil: z.string().describe("Document expiry as YYYY-MM-DD. Empty if none."),
+})
+
+export type OnboardingExtractedFields = z.infer<typeof onboardingFieldsSchema>
+
+/**
+ * Read one onboarding upload (passport, ID, KYC sheet — image, PDF or Word) and
+ * return the identity/contact fields it contains so the public enrolment form
+ * can pre-fill itself. Transcribes only; never invents values.
+ */
+export async function extractOnboardingFields(
+  pathname: string,
+  contentType: string,
+  filename: string,
+): Promise<OnboardingExtractedFields> {
+  const buffer = await readBlobBuffer(pathname)
+  const mediaType = detectMediaType(buffer, contentType || "application/octet-stream")
+  const wordText = await extractWordText(buffer, mediaType, filename)
+  const isModelReadable = mediaType === "application/pdf" || /^image\/(png|jpeg|gif|webp)$/.test(mediaType)
+  if (wordText === null && !isModelReadable) {
+    throw new Error("This file format can't be read automatically.")
+  }
+  const documentPart =
+    wordText !== null
+      ? { type: "text" as const, text: `Document content (extracted from a Word file):\n\n${wordText.slice(0, 60000)}` }
+      : { type: "file" as const, data: new Uint8Array(buffer), mediaType }
+  const { output } = await generateText({
+    model: KYC_MODEL,
+    output: Output.object({ schema: onboardingFieldsSchema }),
+    messages: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text:
+              "A prospective client uploaded this document to apply to the platform. Read it and extract the applicant's " +
+              "identity and contact details to pre-fill the application form. Transcribe exactly what is printed — never " +
+              "guess or invent. Use an empty string for anything that is not present.",
+          },
+          documentPart,
+        ],
+      },
+    ],
+  })
+  return output
+}

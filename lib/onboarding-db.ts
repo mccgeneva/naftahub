@@ -1,6 +1,11 @@
 import "server-only"
 import { query } from "@/lib/db"
-import type { OnboardingRequest, OnboardingStatus } from "@/lib/onboarding-types"
+import {
+  ONBOARDING_TIERS,
+  type OnboardingRequest,
+  type OnboardingStatus,
+  type OnboardingTier,
+} from "@/lib/onboarding-types"
 
 // Prospective-client enrolment requests submitted from the public /onboard page
 // (passport + optional KYC document). Reviewed by administrators, who then
@@ -37,6 +42,9 @@ async function ensureTable(): Promise<void> {
       );
       CREATE INDEX IF NOT EXISTS onboarding_requests_created_idx ON onboarding_requests (created_at DESC);
       CREATE INDEX IF NOT EXISTS onboarding_requests_ip_idx ON onboarding_requests (ip, created_at DESC);
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS tier TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS terms_version TEXT;
+      ALTER TABLE onboarding_requests ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
     `)
       .then(() => undefined)
       .catch((err) => {
@@ -69,6 +77,9 @@ interface Row {
   status: string
   admin_note: string
   ip: string | null
+  tier: string | null
+  terms_version: string | null
+  terms_accepted_at: Date | string | null
 }
 
 const iso = (v: Date | string) => (typeof v === "string" ? v : v.toISOString())
@@ -96,6 +107,9 @@ function mapRow(r: Row): OnboardingRequest {
     status: (r.status as OnboardingStatus) ?? "new",
     adminNote: r.admin_note,
     ip: r.ip,
+    tier: (ONBOARDING_TIERS as readonly string[]).includes(r.tier ?? "") ? (r.tier as OnboardingTier) : null,
+    termsVersion: r.terms_version,
+    termsAcceptedAt: r.terms_accepted_at ? iso(r.terms_accepted_at) : null,
   }
 }
 
@@ -114,6 +128,8 @@ export interface NewOnboardingRequest {
   kycFilename: string | null
   ip: string | null
   userAgent: string | null
+  tier: OnboardingTier
+  termsVersion: string
 }
 
 export async function insertOnboardingRequest(input: NewOnboardingRequest): Promise<void> {
@@ -121,8 +137,8 @@ export async function insertOnboardingRequest(input: NewOnboardingRequest): Prom
   await query(
     `INSERT INTO onboarding_requests
        (id, full_name, email, phone, country, company, message, passport_pathname, passport_content_type,
-        kyc_pathname, kyc_content_type, kyc_filename, ip, user_agent)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        kyc_pathname, kyc_content_type, kyc_filename, ip, user_agent, tier, terms_version, terms_accepted_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now())
      ON CONFLICT (id) DO NOTHING`,
     [
       input.id,
@@ -139,6 +155,8 @@ export async function insertOnboardingRequest(input: NewOnboardingRequest): Prom
       input.kycFilename,
       input.ip,
       input.userAgent,
+      input.tier,
+      input.termsVersion,
     ],
   )
 }
